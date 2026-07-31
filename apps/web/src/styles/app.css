@@ -224,7 +224,9 @@ button:disabled { cursor: not-allowed; opacity: .5; }
 .composer-visibility button + button { border-left: 1px solid #9bb0bf; }
 .composer-visibility button.active.public,
 .composer-visibility button.active.private { color: #082d43; background: #45c2ec; }
-.composer textarea { min-height: 58px; resize: none; border: 1px solid #8195a5; border-radius: 10px; padding: 12px 14px; color: #263746; background: #e4e9ed; font-size: 13px; }
+.composer-message-box { min-width: 0; display: flex; flex-direction: column; overflow: hidden; border: 1px solid #8195a5; border-radius: 10px; background: #e4e9ed; }
+.composer-message-box select { align-self: flex-end; width: min(220px, 52%); height: 27px; border: 0; border-left: 1px solid #a8b6c1; border-bottom: 1px solid #a8b6c1; border-radius: 0 0 0 8px; padding: 0 8px; color: #315b84; background: #f1f6fa; font-size: 10px; font-weight: 700; }
+.composer textarea { min-height: 42px; resize: none; border: 0; border-radius: 0; padding: 8px 14px 10px; color: #263746; background: transparent; font-size: 13px; outline: none; }
 .composer textarea::placeholder { color: #747d85; }
 .composer-send { min-width: 82px; justify-content: center; color: #082d43; border-color: #45c2ec; background: #45c2ec; font-weight: 850; }
 

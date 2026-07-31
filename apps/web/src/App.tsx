@@ -72,6 +72,19 @@ export default function App() {
   const [assignmentConfirm, setAssignmentConfirm] = useState<{ supplierId: string; action: "ASSIGN" | "UNASSIGN" | "BLOCKED" } | null>(null);
   const [assignmentBusy, setAssignmentBusy] = useState(false);
   const [listClock, setListClock] = useState(Date.now());
+  const quickQuestions = locale === "zh-TW" ? [
+    "請問您的出發日期、旅行天數，以及日期是否可以彈性調整？",
+    "請問共有幾位旅客？是否有兒童、長者或行動需求需要安排？",
+    "請問這次旅行的總預算或每人預算是多少？希望包含哪些項目？",
+    "有哪些必去景點、興趣偏好，以及希望輕鬆或緊湊的行程節奏？",
+    "偏好包車或大眾交通？酒店接送地點及飲食限制是什麼？"
+  ] : [
+    "What are your travel dates, trip duration, and how flexible are the dates?",
+    "How many travelers are joining, and are there any children, seniors, or mobility needs?",
+    "What is your total or per-person budget, and what would you like it to include?",
+    "What are your must-visit places, interests, and preferred travel pace?",
+    "Do you prefer a private vehicle or public transport, and are there hotel pickup or dietary requirements?"
+  ];
 
   useEffect(() => {
     api.bootstrap().then(data => {
@@ -597,7 +610,13 @@ export default function App() {
                   <button className={tab === "CUSTOMER_CHAT" ? "active public" : ""} onClick={() => setTab("CUSTOMER_CHAT")} title="Visible to customer"><Globe2 size={14} />Public</button>
                   <button className={tab === "INTERNAL_CHAT" ? "active private" : ""} onClick={() => setTab("INTERNAL_CHAT")} title="Only Klook and suppliers can see"><LockKeyhole size={14} />Private</button>
                 </div>
-                <textarea value={draft} onChange={e => setDraft(e.target.value)} placeholder={tab === "CUSTOMER_CHAT" ? "Message to the customer…" : "Private note to the supplier…"} />
+                <div className="composer-message-box">
+                  <select aria-label={locale === "zh-TW" ? "常用問題" : "Quick questions"} value="" onChange={event => event.target.value && setDraft(event.target.value)}>
+                    <option value="">{locale === "zh-TW" ? "常用問題…" : "Quick questions…"}</option>
+                    {quickQuestions.map((question, index) => <option key={question} value={question}>{index + 1}. {question}</option>)}
+                  </select>
+                  <textarea value={draft} onChange={e => setDraft(e.target.value)} placeholder={tab === "CUSTOMER_CHAT" ? "Message to the customer…" : "Private note to the supplier…"} />
+                </div>
                 <button className="primary composer-send" onClick={sendMessage}><Send size={16} />Send</button>
               </div>
             </>
