@@ -73,13 +73,13 @@ export default function App() {
   const [assignmentBusy, setAssignmentBusy] = useState(false);
   const [listClock, setListClock] = useState(Date.now());
   const quickQuestions = locale === "zh-TW" ? [
-    "請問您的出發日期、旅行天數，以及日期是否可以彈性調整？",
+    "您好，我是 Klook 的人工客服人員，請問有什麼可以幫到您？",
     "請問共有幾位旅客？是否有兒童、長者或行動需求需要安排？",
     "請問這次旅行的總預算或每人預算是多少？希望包含哪些項目？",
     "有哪些必去景點、興趣偏好，以及希望輕鬆或緊湊的行程節奏？",
     "偏好包車或大眾交通？酒店接送地點及飲食限制是什麼？"
   ] : [
-    "What are your travel dates, trip duration, and how flexible are the dates?",
+    "Hello, I’m a Klook customer service agent. How may I assist you today?",
     "How many travelers are joining, and are there any children, seniors, or mobility needs?",
     "What is your total or per-person budget, and what would you like it to include?",
     "What are your must-visit places, interests, and preferred travel pace?",
