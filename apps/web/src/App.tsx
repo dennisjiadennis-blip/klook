@@ -203,12 +203,19 @@ export default function App() {
   }
 
   async function sendSummaryToInternal() {
-    if (!selectedCase || !summary || sendingSummary) return;
-    const summaryText = summary.manualSummary ?? summaryToText(summary, locale);
-    if (!summaryText.trim()) return;
+    if (!selectedCase || sendingSummary) return;
     setSendingSummary(true);
     setSummarySendFeedback("");
     try {
+      let summaryToSend = summary;
+      if (!summaryToSend) {
+        const generated = await api.generateSummary(selectedCase.id);
+        summaryToSend = generated.summary;
+        if (summaryToSend) setSummary(summaryToSend);
+      }
+      if (!summaryToSend) throw new Error("SUMMARY_EMPTY");
+      const summaryText = summaryToSend.manualSummary ?? summaryToText(summaryToSend, locale);
+      if (!summaryText.trim()) throw new Error("SUMMARY_EMPTY");
       await api.sendSummaryToInternal(selectedCase.id, summaryText);
       setTab("INTERNAL_CHAT");
       setSummarySendFeedback(locale === "zh-TW" ? "摘要已發送到內部通訊" : "Summary sent to internal chat");
@@ -506,7 +513,7 @@ export default function App() {
                     </button>
                     {!caseDetailsCollapsed && <>
                       <button onClick={beginEditingSummary} disabled={!summary}>{t(locale, "edit")}</button>
-                      <button className={`send-summary-button ${tab === "INTERNAL_CHAT" ? "internal" : ""}`} onClick={sendSummaryToCurrentChat} disabled={!summary || sendingSummary}>
+                      <button className={`send-summary-button ${tab === "INTERNAL_CHAT" ? "internal" : ""}`} onClick={sendSummaryToCurrentChat} disabled={sendingSummary || (tab !== "INTERNAL_CHAT" && !summary)}>
                         <Send size={14} />{sendingSummary ? (locale === "zh-TW" ? "發送中…" : "Sending…") : (locale === "zh-TW" ? "發送到目前聊天" : "Send to the chat")}
                       </button>
                     </>}
