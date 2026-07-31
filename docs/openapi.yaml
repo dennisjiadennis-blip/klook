@@ -1,0 +1,350 @@
+openapi: 3.1.0
+info:
+  title: Klook Custom Tour Workspace API
+  version: 0.2.0-prototype
+  description: |
+    Current prototype contract. Operations marked x-implementation-status: PROTOTYPE
+    require production authentication, database persistence, authorization and audit hardening.
+servers:
+  - url: http://localhost:4000
+    description: Local prototype
+tags:
+  - name: System
+  - name: Cases
+  - name: Messages
+  - name: Summary
+  - name: Suppliers
+security:
+  - bearerAuth: []
+paths:
+  /api/health:
+    get:
+      tags: [System]
+      security: []
+      operationId: health
+      x-implementation-status: PROTOTYPE
+      responses:
+        '200':
+          description: Healthy
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [ok]
+                properties:
+                  ok: { type: boolean, const: true }
+  /api/bootstrap:
+    get:
+      tags: [System]
+      operationId: bootstrap
+      x-implementation-status: PROTOTYPE
+      responses:
+        '200':
+          description: Authorized workspace bootstrap data
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [user, users, suppliers, cases]
+                properties:
+                  user: { $ref: '#/components/schemas/User' }
+                  users: { type: array, items: { $ref: '#/components/schemas/User' } }
+                  suppliers: { type: array, items: { $ref: '#/components/schemas/Supplier' } }
+                  cases: { type: array, items: { $ref: '#/components/schemas/TourCase' } }
+        '401': { $ref: '#/components/responses/AuthRequired' }
+  /api/cases/{caseId}/messages:
+    parameters:
+      - $ref: '#/components/parameters/CaseId'
+    get:
+      tags: [Messages]
+      operationId: listMessages
+      x-implementation-status: PROTOTYPE
+      responses:
+        '200':
+          description: Messages filtered by caller visibility
+          content:
+            application/json:
+              schema: { type: array, items: { $ref: '#/components/schemas/Message' } }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    post:
+      tags: [Messages]
+      operationId: createMessage
+      x-implementation-status: PROTOTYPE
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/CreateMessageRequest' }
+      responses:
+        '201':
+          description: Message created
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Message' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '409':
+          description: Case locked by another Klook agent
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+  /api/cases/{caseId}/summary:
+    parameters:
+      - $ref: '#/components/parameters/CaseId'
+    get:
+      tags: [Summary]
+      operationId: getSummary
+      x-implementation-status: PROTOTYPE
+      responses:
+        '200':
+          description: Summary or null
+          content:
+            application/json:
+              schema:
+                oneOf:
+                  - $ref: '#/components/schemas/AISummary'
+                  - type: 'null'
+        '403': { $ref: '#/components/responses/Forbidden' }
+    put:
+      tags: [Summary]
+      operationId: updateSummary
+      x-implementation-status: PROTOTYPE
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [manualSummary]
+              properties:
+                manualSummary: { type: string, minLength: 1 }
+      responses:
+        '200':
+          description: Updated summary
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AISummary' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+  /api/cases/{caseId}/summary/generate:
+    parameters:
+      - $ref: '#/components/parameters/CaseId'
+    post:
+      tags: [Summary]
+      operationId: generateSummary
+      x-implementation-status: PROTOTYPE
+      responses:
+        '200':
+          description: Generated summary and processed message count
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [processedMessages]
+                properties:
+                  summary:
+                    oneOf:
+                      - $ref: '#/components/schemas/AISummary'
+                      - type: 'null'
+                  processedMessages: { type: integer, minimum: 0 }
+        '403': { $ref: '#/components/responses/Forbidden' }
+  /api/cases/{caseId}/claim:
+    parameters: [{ $ref: '#/components/parameters/CaseId' }]
+    post:
+      tags: [Cases]
+      operationId: claimCase
+      x-implementation-status: PROTOTYPE
+      responses:
+        '200': { description: Claimed case, content: { application/json: { schema: { $ref: '#/components/schemas/TourCase' } } } }
+        '409': { description: Already claimed, content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
+  /api/cases/{caseId}/release:
+    parameters: [{ $ref: '#/components/parameters/CaseId' }]
+    post:
+      tags: [Cases]
+      operationId: releaseCase
+      x-implementation-status: PROTOTYPE
+      responses:
+        '200': { description: Released case, content: { application/json: { schema: { $ref: '#/components/schemas/TourCase' } } } }
+        '403': { $ref: '#/components/responses/Forbidden' }
+  /api/cases/{caseId}/assign:
+    parameters: [{ $ref: '#/components/parameters/CaseId' }]
+    post:
+      tags: [Cases]
+      operationId: assignCase
+      x-implementation-status: PROTOTYPE
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [supplierId]
+              properties:
+                supplierId: { type: string }
+      responses:
+        '200': { description: Assigned case, content: { application/json: { schema: { $ref: '#/components/schemas/TourCase' } } } }
+        '409': { description: Already assigned to another supplier, content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
+  /api/cases/{caseId}/unassign:
+    parameters: [{ $ref: '#/components/parameters/CaseId' }]
+    post:
+      tags: [Cases]
+      operationId: unassignCase
+      x-implementation-status: PROTOTYPE
+      responses:
+        '200': { description: Unassigned case, content: { application/json: { schema: { $ref: '#/components/schemas/TourCase' } } } }
+  /api/cases/{caseId}/control:
+    parameters: [{ $ref: '#/components/parameters/CaseId' }]
+    post:
+      tags: [Cases]
+      operationId: changeCaseControl
+      x-implementation-status: PROTOTYPE
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [action]
+              properties:
+                action: { type: string, enum: [SUPERVISE, TAKE_CONTROL, RETURN_TO_SUPPLIER] }
+      responses:
+        '200': { description: Updated case, content: { application/json: { schema: { $ref: '#/components/schemas/TourCase' } } } }
+        '409': { description: No supplier to return to, content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
+  /api/suppliers:
+    post:
+      tags: [Suppliers]
+      operationId: createSupplier
+      x-implementation-status: PROTOTYPE
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/CreateSupplierRequest' }
+      responses:
+        '201': { description: Supplier created, content: { application/json: { schema: { $ref: '#/components/schemas/Supplier' } } } }
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+      description: Production requirement. Prototype currently simulates identity with x-user-id.
+  parameters:
+    CaseId:
+      name: caseId
+      in: path
+      required: true
+      schema: { type: string }
+  responses:
+    AuthRequired:
+      description: Authentication required
+      content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } }
+    Forbidden:
+      description: Permission denied
+      content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } }
+    NotFound:
+      description: Resource not found
+      content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } }
+  schemas:
+    Error:
+      type: object
+      required: [code]
+      properties:
+        code: { type: string }
+        message: { type: string }
+    User:
+      type: object
+      required: [id, name, email, role, locale]
+      properties:
+        id: { type: string }
+        name: { type: string }
+        email: { type: string, format: email }
+        role: { type: string, enum: [KLOOK_AGENT, KLOOK_SUPERVISOR, SUPPLIER_STAFF] }
+        supplierId: { type: string }
+        locale: { type: string, enum: [en, zh-TW] }
+    Supplier:
+      type: object
+      required: [id, name, regions, languages, specialties, online]
+      properties:
+        id: { type: string }
+        name: { type: string }
+        regions: { type: array, items: { type: string } }
+        languages: { type: array, items: { type: string } }
+        specialties: { type: array, items: { type: string } }
+        online: { type: boolean }
+        activeCases: { type: integer, minimum: 0 }
+        contactEmails: { type: array, maxItems: 2, items: { type: string, format: email } }
+        connectionStatus: { type: string, enum: [NOT_INVITED, INVITED, CONNECTED] }
+    TourCase:
+      type: object
+      required: [id, caseNumber, customerName, destination, travelDate, travelers, language, status, channel, assignedKlookUserId, tags, controlState, unread, lastMessage, lastActivity]
+      properties:
+        id: { type: string }
+        caseNumber: { type: string }
+        orderNumber: { type: string }
+        customerName: { type: string }
+        destination: { type: string }
+        travelDate: { type: string }
+        travelers: { type: integer, minimum: 0 }
+        budget: { type: string }
+        language: { type: string }
+        status: { type: string }
+        channel: { type: string, enum: [WHATSAPP, LINE, WECHAT, TELEGRAM, WEBCHAT] }
+        assignedSupplierId: { type: string }
+        assignedKlookUserId: { type: string }
+        claimedByUserId: { type: string }
+        claimedByUserName: { type: string }
+        tags: { type: array, items: { type: string } }
+        controlState: { type: string, enum: [KLOOK_HANDLING, SUPPLIER_HANDLING, KLOOK_SUPERVISING, KLOOK_TAKEN_CONTROL] }
+        unread: { type: integer, minimum: 0 }
+        publicUnread: { type: integer, minimum: 0 }
+        internalUnread: { type: integer, minimum: 0 }
+        commercialUnread: { type: integer, minimum: 0 }
+        contactState: { type: string, enum: [ACTIVE, PUBLIC_POOL] }
+        lastMessage: { type: string }
+        lastActivity: { type: string, format: date-time }
+    Message:
+      type: object
+      required: [id, caseId, tab, senderId, senderName, senderRole, text, createdAt]
+      properties:
+        id: { type: string }
+        caseId: { type: string }
+        tab: { type: string, enum: [CUSTOMER_CHAT, INTERNAL_CHAT] }
+        senderId: { type: string }
+        senderName: { type: string }
+        senderRole: { type: string, enum: [KLOOK_AGENT, KLOOK_SUPERVISOR, SUPPLIER_STAFF, CUSTOMER] }
+        text: { type: string }
+        kind: { type: string, enum: [CHAT, SUMMARY_TO_CUSTOMER, SUMMARY_TO_INTERNAL] }
+        createdAt: { type: string, format: date-time }
+    CreateMessageRequest:
+      type: object
+      required: [tab, text]
+      properties:
+        tab: { type: string, enum: [CUSTOMER_CHAT, INTERNAL_CHAT] }
+        text: { type: string, minLength: 1 }
+        kind: { type: string, enum: [CHAT, SUMMARY_TO_CUSTOMER, SUMMARY_TO_INTERNAL], default: CHAT }
+    AISummary:
+      type: object
+      required: [caseId, destination, travelDate, travelers, budget, language, interests, mustVisit, specialRequests, openQuestions, updatedAt]
+      properties:
+        caseId: { type: string }
+        destination: { type: string }
+        travelDate: { type: string }
+        travelers: { type: integer, minimum: 0 }
+        budget: { type: string }
+        language: { type: string }
+        interests: { type: array, items: { type: string } }
+        mustVisit: { type: array, items: { type: string } }
+        specialRequests: { type: array, items: { type: string } }
+        openQuestions: { type: array, items: { type: string } }
+        manualSummary: { type: string }
+        updatedAt: { type: string, format: date-time }
+    CreateSupplierRequest:
+      type: object
+      required: [name, regions, languages]
+      properties:
+        name: { type: string }
+        regions: { type: array, minItems: 1, items: { type: string } }
+        languages: { type: array, minItems: 1, items: { type: string } }
+        specialties: { type: array, items: { type: string } }
+        contactName: { type: string }
+        contactEmails: { type: array, minItems: 1, maxItems: 2, items: { type: string, format: email } }

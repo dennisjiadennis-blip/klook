@@ -61,6 +61,11 @@ see the workflow. Replace the JSON persistence in `apps/api/src/index.ts` with
 repositories backed by PostgreSQL. See `BACKEND_HANDOFF.md` and
 `docs/NEXT_ENGINEERING_TASKS.md` before production integration.
 
+API handoff:
+
+- `docs/API_CONTRACT.md` — Chinese interface, permission and event checklist
+- `docs/openapi.yaml` — machine-readable OpenAPI/Swagger contract
+
 ## Product rules
 
 - Klook is the first owner of the customer relationship.
