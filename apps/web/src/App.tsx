@@ -612,13 +612,11 @@ export default function App() {
                   <button className={tab === "CUSTOMER_CHAT" ? "active public" : ""} onClick={() => setTab("CUSTOMER_CHAT")} title="Visible to customer"><Globe2 size={14} />Public</button>
                   <button className={tab === "INTERNAL_CHAT" ? "active private" : ""} onClick={() => setTab("INTERNAL_CHAT")} title="Only Klook and suppliers can see"><LockKeyhole size={14} />Private</button>
                 </div>
-                <div className="composer-message-box">
-                  <select aria-label={locale === "zh-TW" ? "常用問題" : "Quick questions"} value="" onChange={event => event.target.value && setDraft(event.target.value)}>
-                    <option value="">{locale === "zh-TW" ? "常用問題…" : "Quick questions…"}</option>
-                    {quickQuestions.map((question, index) => <option key={question} value={question}>{index + 1}. {question}</option>)}
-                  </select>
-                  <textarea value={draft} onChange={e => setDraft(e.target.value)} placeholder={tab === "CUSTOMER_CHAT" ? "Message to the customer…" : "Private note to the supplier…"} />
-                </div>
+                <textarea value={draft} onChange={e => setDraft(e.target.value)} placeholder={tab === "CUSTOMER_CHAT" ? "Message to the customer…" : "Private note to the supplier…"} />
+                <select className="quick-question-select" aria-label={locale === "zh-TW" ? "常用問題" : "Quick questions"} value="" onChange={event => event.target.value && setDraft(event.target.value)}>
+                  <option value="">{locale === "zh-TW" ? "常用問題…" : "Quick questions…"}</option>
+                  {quickQuestions.map((question, index) => <option key={question} value={question}>{index + 1}. {question}</option>)}
+                </select>
                 <button className="primary composer-send" onClick={sendMessage}><Send size={16} />Send</button>
               </div>
             </>
