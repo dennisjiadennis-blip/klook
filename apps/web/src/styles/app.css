@@ -219,11 +219,11 @@ button:disabled { cursor: not-allowed; opacity: .5; }
 .message p { margin: 5px 0; font-size: 13px; line-height: 1.45; }
 .message time { font-size: 10px; color: #888; }
 .composer { border-top: 1px solid #8b9aa8; padding: 11px 14px; display: grid; grid-template-columns: auto minmax(0, 1fr) 76px auto; align-items: stretch; gap: 8px; background: #aebbc7; }
-.composer-visibility { display: flex; align-items: stretch; gap: 0; overflow: hidden; border: 1px solid #7f94a5; border-radius: 10px; background: #d5dde4; }
-.composer-visibility button { min-width: 92px; padding: 8px 13px; display: inline-flex; align-items: center; justify-content: center; gap: 6px; border: 0; border-radius: 0; color: #425b70; background: transparent; font-size: 11px; font-weight: 850; letter-spacing: .08em; }
+.composer-visibility { display: flex; align-items: stretch; gap: 0; overflow: hidden; border: 1px solid #788b9a; border-radius: 9px; background: #b8c1c9; }
+.composer-visibility button { min-width: 70px; padding: 6px 9px; display: inline-flex; align-items: center; justify-content: center; gap: 5px; border: 0; border-radius: 0; color: #5f6972; background: #c9d0d6; font-size: 9px; font-weight: 850; letter-spacing: .06em; }
 .composer-visibility button + button { border-left: 1px solid #9bb0bf; }
 .composer-visibility button.active.public,
-.composer-visibility button.active.private { color: #082d43; background: #45c2ec; }
+.composer-visibility button.active.private { color: #032c40; background: #19c9ff; box-shadow: inset 0 0 0 1px rgba(0, 116, 168, .28), 0 0 10px rgba(25, 201, 255, .28); }
 .composer textarea { min-height: 58px; resize: none; border: 1px solid #8195a5; border-radius: 10px; padding: 12px 14px; color: #263746; background: #e4e9ed; font-size: 13px; outline: none; }
 .quick-question-select { min-width: 0; border: 1px solid #7f94a5; border-radius: 10px; padding: 0 9px; color: #315b84; background: #eef5fa; font-size: 10px; font-weight: 750; }
 .composer textarea::placeholder { color: #747d85; }
