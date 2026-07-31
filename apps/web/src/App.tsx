@@ -614,7 +614,7 @@ export default function App() {
                 </div>
                 <textarea value={draft} onChange={e => setDraft(e.target.value)} placeholder={tab === "CUSTOMER_CHAT" ? "Message to the customer…" : "Private note to the supplier…"} />
                 <select className="quick-question-select" aria-label={locale === "zh-TW" ? "常用問題" : "Quick questions"} value="" onChange={event => event.target.value && setDraft(event.target.value)}>
-                  <option value="">{locale === "zh-TW" ? "常用問題…" : "Quick questions…"}</option>
+                  <option value="">{locale === "zh-TW" ? "常用" : "Quick"}</option>
                   {quickQuestions.map((question, index) => <option key={question} value={question}>{index + 1}. {question}</option>)}
                 </select>
                 <button className="primary composer-send" onClick={sendMessage}><Send size={16} />Send</button>

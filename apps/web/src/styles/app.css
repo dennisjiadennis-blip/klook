@@ -218,7 +218,7 @@ button:disabled { cursor: not-allowed; opacity: .5; }
 .message strong { font-size: 11px; }
 .message p { margin: 5px 0; font-size: 13px; line-height: 1.45; }
 .message time { font-size: 10px; color: #888; }
-.composer { border-top: 1px solid #8b9aa8; padding: 11px 14px; display: grid; grid-template-columns: auto minmax(0, 1fr) 122px auto; align-items: stretch; gap: 8px; background: #aebbc7; }
+.composer { border-top: 1px solid #8b9aa8; padding: 11px 14px; display: grid; grid-template-columns: auto minmax(0, 1fr) 76px auto; align-items: stretch; gap: 8px; background: #aebbc7; }
 .composer-visibility { display: flex; align-items: stretch; gap: 0; overflow: hidden; border: 1px solid #7f94a5; border-radius: 10px; background: #d5dde4; }
 .composer-visibility button { min-width: 92px; padding: 8px 13px; display: inline-flex; align-items: center; justify-content: center; gap: 6px; border: 0; border-radius: 0; color: #425b70; background: transparent; font-size: 11px; font-weight: 850; letter-spacing: .08em; }
 .composer-visibility button + button { border-left: 1px solid #9bb0bf; }
