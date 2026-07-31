@@ -71,7 +71,7 @@ input:focus, select:focus, textarea:focus { outline: none; border-color: #7ca6ce
 }
 .unread { background: #111; color: white; min-width: 20px; justify-content: center; }
 .im-badge { font-weight: 750; }
-.unassigned-timer { flex: 0 0 auto; color: #1677d2; font-size: .5em; font-weight: 900; font-variant-numeric: tabular-nums; }
+.unassigned-timer { flex: 0 0 auto; color: #19c9ff; font-size: .5em; font-weight: 900; font-variant-numeric: tabular-nums; text-shadow: 0 0 7px rgba(25, 201, 255, .32); }
 .public-pool-status { border-radius: 999px; padding: 3px 6px; color: #24558a; background: #dcecf9; font-size: 8px; font-weight: 800; }
 .message-counters { margin-left: auto; display: inline-flex; align-items: center; gap: 4px; }
 .public-unread, .internal-unread { min-width: 21px; height: 21px; display: inline-flex; align-items: center; justify-content: center; border-radius: 999px; font-size: 9px; font-weight: 900; }
