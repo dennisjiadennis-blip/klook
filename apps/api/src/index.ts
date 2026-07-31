@@ -69,6 +69,7 @@ if (existsSync(stateFile)) {
       ...item,
       publicUnread: item.publicUnread ?? item.unread,
       internalUnread: item.internalUnread ?? 0,
+      commercialUnread: item.commercialUnread ?? 0,
       connectedAt: item.connectedAt ?? item.lastActivity,
       lastCustomerMessageAt: item.lastCustomerMessageAt ?? item.lastActivity,
       contactState: item.contactState ?? "ACTIVE"
@@ -374,6 +375,11 @@ app.post("/api/cases/:caseId/messages", (req, res) => {
   messages.push(message);
   tourCase.lastMessage = message.text;
   tourCase.lastActivity = message.createdAt;
+
+  const containsCommercialTerms = /(價格|价钱|價錢|报价|報價|支付|付款|折扣|優惠|优惠|price|pricing|quote|quotation|payment|pay\s*link|discount|promo|https?:\/\/|www\.)/i.test(message.text);
+  if (user.role === "SUPPLIER_STAFF" && containsCommercialTerms) {
+    tourCase.commercialUnread = (tourCase.commercialUnread ?? 0) + 1;
+  }
 
   if (user.role.startsWith("KLOOK") && tourCase.controlState === "SUPPLIER_HANDLING" && tab === "CUSTOMER_CHAT") {
     tourCase.controlState = "KLOOK_SUPERVISING";

@@ -425,6 +425,7 @@ export default function App() {
               const newUnassigned = unassigned && !inactiveFor24Hours && item.contactState !== "PUBLIC_POOL";
               const publicUnread = item.publicUnread ?? item.unread;
               const internalUnread = item.internalUnread ?? 0;
+              const commercialUnread = item.commercialUnread ?? 0;
               return (
                 <button
                   key={item.id}
@@ -449,6 +450,7 @@ export default function App() {
                     <span className="message-counters">
                       {publicUnread > 0 && <span className="public-unread" title="Unread public messages">{publicUnread}</span>}
                       {internalUnread > 0 && <span className="internal-unread" title="Unread internal messages">{internalUnread}</span>}
+                      {commercialUnread > 0 && <span className="commercial-unread" title="Supplier price, payment, link or discount alert">{commercialUnread}</span>}
                     </span>
                   </div>
                 </button>

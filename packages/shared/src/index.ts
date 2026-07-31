@@ -70,6 +70,7 @@ export interface TourCase {
   unread: number;
   publicUnread?: number;
   internalUnread?: number;
+  commercialUnread?: number;
   connectedAt?: string;
   lastCustomerMessageAt?: string;
   contactState?: "ACTIVE" | "PUBLIC_POOL";
