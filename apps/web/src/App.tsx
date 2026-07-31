@@ -624,7 +624,10 @@ export default function App() {
                   <small>{supplier.activeCases} {t(locale, "activeCases")}</small>
                   <div>
                     <button className={selectedCase?.assignedSupplierId === supplier.id ? "cancel-assignment-button" : ""} onClick={() => requestAssignment(supplier.id)}>{selectedCase?.assignedSupplierId === supplier.id ? "Cancel" : t(locale, "assign")}</button>
-                    <button className={supervisedSupplierId === supplier.id ? "supervising-button" : ""} onClick={() => toggleSupervise(supplier.id)}>{supervisedSupplierId === supplier.id ? "Exit" : t(locale, "supervise")}</button>
+                    <button className={supervisedSupplierId === supplier.id ? "supervising-button" : ""} onClick={() => toggleSupervise(supplier.id)}>
+                      <span>{supervisedSupplierId === supplier.id ? "Exit" : t(locale, "supervise")}</span>
+                      <b className="supervise-count">{supplier.activeCases}</b>
+                    </button>
                   </div>
                 </div>
               </article>

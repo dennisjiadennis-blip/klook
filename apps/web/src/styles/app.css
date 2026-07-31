@@ -254,7 +254,8 @@ button:disabled { cursor: not-allowed; opacity: .5; }
 .status.offline { background: #f1f1f1; color: #777; }
 .supplier-footer { margin-top: 12px; display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .supplier-footer div { display: flex; gap: 5px; }
-.supplier-footer button { width: 76px; height: 34px; padding: 0 7px; display: inline-flex; align-items: center; justify-content: center; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.supplier-footer button { width: 76px; height: 34px; padding: 0 6px; display: inline-flex; align-items: center; justify-content: center; gap: 4px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: 10px; }
+.supervise-count { min-width: 16px; height: 16px; padding: 0 4px; display: inline-flex; align-items: center; justify-content: center; border-radius: 999px; color: #17466a; background: #dbeeff; font-size: 9px; line-height: 1; font-variant-numeric: tabular-nums; }
 .cancel-assignment-button { color: #b42318; border-color: #e8b5b0; background: #fff5f4; }
 .assignment-confirm-backdrop { position: fixed; inset: 0; z-index: 50; display: grid; place-items: center; padding: 20px; background: rgba(25, 34, 43, .36); backdrop-filter: blur(3px); animation: modal-backdrop-in 220ms ease both; }
 .assignment-confirm-dialog { width: min(430px, 100%); border: 1px solid #cad4dc; border-radius: 16px; padding: 22px; background: white; box-shadow: 0 22px 60px rgba(20, 32, 43, .24); animation: modal-dialog-in 360ms var(--motion-ease) both; }
