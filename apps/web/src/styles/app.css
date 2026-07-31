@@ -55,7 +55,8 @@ input:focus, select:focus, textarea:focus { outline: none; border-color: #7ca6ce
 .customer-card.related, .supplier-card.related { border-color: var(--supplier-color); background: color-mix(in srgb, var(--supplier-color) 43%, white); color: #1f1f1f; }
 .card-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .customer-card > .card-row:last-child { justify-content: flex-start; flex-wrap: wrap; gap: 5px; }
-.customer-name { min-width: 0; display: inline-flex; align-items: center; gap: 7px; }
+.customer-name { min-width: 0; display: inline-flex; align-items: center; gap: 7px; white-space: nowrap; }
+.customer-name-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .new-customer-pulse { width: 9px; height: 9px; flex: 0 0 auto; border-radius: 50%; background: #ff641e; box-shadow: 0 0 0 0 rgba(255, 100, 30, .55); animation: new-customer-pulse 1.25s ease-out infinite; }
 .customer-facts { margin-top: 5px; display: flex; align-items: center; gap: 5px; color: #6e7780; font-size: 9px; }
 .customer-facts span { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -70,7 +71,7 @@ input:focus, select:focus, textarea:focus { outline: none; border-color: #7ca6ce
 }
 .unread { background: #111; color: white; min-width: 20px; justify-content: center; }
 .im-badge { font-weight: 750; }
-.unassigned-timer { border-radius: 999px; padding: 3px 6px; color: #994211; background: #ffe5cf; font-size: 8px; font-weight: 800; font-variant-numeric: tabular-nums; }
+.unassigned-timer { flex: 0 0 auto; color: #994211; font-size: 1em; font-weight: inherit; font-variant-numeric: tabular-nums; }
 .public-pool-status { border-radius: 999px; padding: 3px 6px; color: #24558a; background: #dcecf9; font-size: 8px; font-weight: 800; }
 .message-counters { margin-left: auto; display: inline-flex; align-items: center; gap: 4px; }
 .public-unread, .internal-unread { min-width: 21px; height: 21px; display: inline-flex; align-items: center; justify-content: center; border-radius: 999px; font-size: 9px; font-weight: 900; }

@@ -411,14 +411,17 @@ export default function App() {
                   onClick={() => setSelectedCaseId(item.id)}
                 >
                   <div className="card-row">
-                    <strong className="customer-name">{newUnassigned && <i className="new-customer-pulse" />}{item.customerName}</strong>
+                    <strong className="customer-name">
+                      {newUnassigned && <i className="new-customer-pulse" />}
+                      <span className="customer-name-text">{item.customerName}</span>
+                      {newUnassigned && <span className="unassigned-timer">WTG {formatWaitingTime(item.connectedAt ?? item.lastActivity, listClock)}</span>}
+                    </strong>
                     {item.urgent && <AlertTriangle size={14} />}
                   </div>
                   <div className="customer-facts"><span>{new Date(item.lastActivity).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}</span><span>{item.destination}</span><span>{item.language}</span></div>
                   <div className="preview">{item.lastMessage}</div>
                   <div className="card-row">
                     <span className="badge im-badge">{item.channel}</span>
-                    {newUnassigned && <span className="unassigned-timer">Waiting {formatWaitingTime(item.connectedAt ?? item.lastActivity, listClock)}</span>}
                     {inactiveFor24Hours && <span className="public-pool-status">Public pool</span>}
                     {item.assignedSupplierId && <span className="assigned-supplier"><i />{suppliers.find(supplier => supplier.id === item.assignedSupplierId)?.name ?? "Assigned supplier"}</span>}
                     <span className="message-counters">
