@@ -611,7 +611,9 @@ export default function App() {
               <small><LockKeyhole size={12} />The backend will send each agent an independent private link and verification code.</small>
               <div><button onClick={() => setAddingSupplier(false)}>Cancel</button><button className="primary create-supplier-button" onClick={addSupplier}>Create & send invite</button></div>
             </div>}
-            {suppliers.map(supplier => (
+            {suppliers.map(supplier => {
+              const assignedCaseCount = cases.filter(item => item.assignedSupplierId === supplier.id).length;
+              return (
               <article key={supplier.id} className={`supplier-card ${supervisedSupplierId === supplier.id ? "related" : ""}`} style={{ "--supplier-color": supplierColor(supplier.id) } as CSSProperties}>
                 <div className="card-row">
                   <strong>{supplier.name}</strong>
@@ -621,17 +623,18 @@ export default function App() {
                 <div className="tags">{supplier.languages.map(l => <span key={l}>{l}</span>)}</div>
                 {(supplier.contactEmails?.length || supplier.contactEmail) && <div className="supplier-contact"><span>{(supplier.contactEmails?.length ? supplier.contactEmails : [supplier.contactEmail]).filter(Boolean).join(" · ")}</span><b className={supplier.connectionStatus === "CONNECTED" ? "connected" : "pending"}>{supplier.connectionStatus === "CONNECTED" ? "Connected" : "Invite pending"}</b></div>}
                 <div className="supplier-footer">
-                  <small>{supplier.activeCases} {t(locale, "activeCases")}</small>
+                  <small>{assignedCaseCount} {t(locale, "activeCases")}</small>
                   <div>
                     <button className={selectedCase?.assignedSupplierId === supplier.id ? "cancel-assignment-button" : ""} onClick={() => requestAssignment(supplier.id)}>{selectedCase?.assignedSupplierId === supplier.id ? "Cancel" : t(locale, "assign")}</button>
                     <button className={supervisedSupplierId === supplier.id ? "supervising-button" : ""} onClick={() => toggleSupervise(supplier.id)}>
                       <span>{supervisedSupplierId === supplier.id ? "Exit" : t(locale, "supervise")}</span>
-                      <b className="supervise-count">{supplier.activeCases}</b>
+                      <b className="supervise-count">{assignedCaseCount}</b>
                     </button>
                   </div>
                 </div>
               </article>
-            ))}
+              );
+            })}
           </div>
         </aside>
       </section>
