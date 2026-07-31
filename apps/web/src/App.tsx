@@ -77,13 +77,15 @@ export default function App() {
     "請問您想去哪些目的地？預計什麼日期出發、旅行幾天？",
     "請問共有幾位旅客？是否有兒童、長者或行動需求需要安排？",
     "請問這次旅行的總預算或每人預算是多少？希望包含哪些項目？",
-    "有哪些必去景點或興趣偏好？偏好包車或大眾交通，是否有酒店接送或飲食需求？"
+    "有哪些必去景點或興趣偏好？偏好包車或大眾交通，是否有酒店接送或飲食需求？",
+    "稍後我們會安排當地旅遊服務機構的服務人員加入對話，您可以直接向他們諮詢任何問題。作為 Klook 官方客服，我也會隨時在線並可介入協助，請您稍候。"
   ] : [
     "Hello, I’m a Klook customer service agent. How may I assist you today?",
     "Which destinations would you like to visit, when do you plan to depart, and how many days will you travel?",
     "How many travelers are joining, and are there any children, seniors, or mobility needs?",
     "What is your total or per-person budget, and what would you like it to include?",
-    "What are your must-visit places or interests, and do you prefer private transport or public transport? Are there any hotel pickup or dietary requirements?"
+    "What are your must-visit places or interests, and do you prefer private transport or public transport? Are there any hotel pickup or dietary requirements?",
+    "We will shortly connect you with a local travel service specialist, and you may ask them any questions directly. As your official Klook customer service agent, I will remain available and can step in whenever needed. Please hold on for a moment."
   ];
 
   useEffect(() => {
