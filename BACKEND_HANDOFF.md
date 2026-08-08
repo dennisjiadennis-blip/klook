@@ -1,5 +1,9 @@
 # Backend handoff
 
+> 2026-08-08 前端升级后的权威接口清单与实施说明见
+> [`docs/BACKEND_INTEGRATION_GUIDE.md`](./docs/BACKEND_INTEGRATION_GUIDE.md)。
+> 当前产品已移除 Take Control / Return to Supplier，统一使用 Claim、Assign、Cancel Assign 和 Supervise。
+
 The full Chinese backend implementation checklist is maintained in the project
 handoff package. The concise production-critical scope is recorded below so the
 GitHub repository remains self-contained.

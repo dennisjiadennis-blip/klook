@@ -4,6 +4,11 @@ import { AlertCircle, AlertTriangle, CheckCircle2, ChevronDown, ChevronUp, Globe
 import type { AISummary, ConversationTab, Locale, Message, Supplier, TourCase, User } from "@klook/shared";
 import { api } from "./lib/api";
 import { t } from "./lib/i18n";
+import { CustomerList } from "./components/CustomerList";
+import { SupplierHub } from "./components/SupplierHub";
+import { SupplierDirectConversation } from "./components/SupplierDirectConversation";
+import { mockCustomerPriorities, mockSupplierMatches } from "./features/rfq/mockApi";
+import type { CustomerPriority, SupplierMatch } from "./features/rfq/types";
 import "./styles/app.css";
 
 const socket = io("http://localhost:4000");
@@ -72,6 +77,15 @@ export default function App() {
   const [assignmentConfirm, setAssignmentConfirm] = useState<{ supplierId: string; action: "ASSIGN" | "UNASSIGN" | "BLOCKED" } | null>(null);
   const [assignmentBusy, setAssignmentBusy] = useState(false);
   const [listClock, setListClock] = useState(Date.now());
+  const [priorities, setPriorities] = useState<CustomerPriority[]>([]);
+  const [priorityAnalyzing, setPriorityAnalyzing] = useState(false);
+  const [supplierMatches, setSupplierMatches] = useState<SupplierMatch[]>([]);
+  const [supplierMatching, setSupplierMatching] = useState(false);
+  const [supplierChatId, setSupplierChatId] = useState("");
+  const [readSupplierIds, setReadSupplierIds] = useState<string[]>([]);
+  const [inquirySelectionMode, setInquirySelectionMode] = useState(false);
+  const [supplierInquiries, setSupplierInquiries] = useState<Record<string, Array<{ id: string; text: string }>>>({});
+  const [assignmentRecords, setAssignmentRecords] = useState<Array<{ supplierId: string; caseId: string; customerName: string; assignedAt: string; inquiryText: string }>>([]);
   const quickQuestions = locale === "zh-TW" ? [
     "您好，我是 Klook 的人工客服人員，請問有什麼可以幫到您？",
     "請問您想去哪些目的地？預計什麼日期出發、旅行幾天？",
@@ -94,6 +108,8 @@ export default function App() {
       setSuppliers(data.suppliers);
       setCases(data.cases);
       setSelectedCaseId(data.cases[0]?.id ?? "");
+      setAssignmentRecords(data.cases.filter(item => item.assignedSupplierId).map(item => ({ supplierId: item.assignedSupplierId!, caseId: item.id, customerName: item.customerName, assignedAt: item.lastActivity, inquiryText: "Existing assignment · No inquiry captured in this preview session" })));
+      void mockCustomerPriorities(data.cases).then(setPriorities);
     });
   }, []);
 
@@ -148,12 +164,17 @@ export default function App() {
   }, [selectedCaseId]);
 
   const selectedCase = cases.find(item => item.id === selectedCaseId);
+  const canCommunicate = Boolean(selectedCase && user && selectedCase.claimedByUserId === user.id);
+  const activeSupplierChat = suppliers.find(item => item.id === supplierChatId);
   const supervisingSupplier = suppliers.find(item => item.id === supervisedSupplierId);
   const supervisedCaseCount = cases.filter(item => item.assignedSupplierId === supervisedSupplierId).length;
   useEffect(() => {
     setCaseError("");
     setBindingOrderNumber(false);
     setOrderNumberDraft(selectedCase?.orderNumber ?? "");
+    setSupplierMatches([]);
+    setSupplierChatId("");
+    setInquirySelectionMode(false);
   }, [selectedCaseId]);
   const visibleMessages = messages;
   const sortedCases = useMemo(() => {
@@ -175,6 +196,10 @@ export default function App() {
 
   async function sendMessage() {
     if (!selectedCase || !draft.trim()) return;
+    if (!canCommunicate) {
+      setCaseError("Claim this customer before communicating.");
+      return;
+    }
     try {
       await api.sendMessage(selectedCase.id, tab, draft.trim());
       setDraft("");
@@ -186,7 +211,7 @@ export default function App() {
   }
 
   async function generateAiSummary() {
-    if (!selectedCase || aiAnalyzing) return;
+    if (!selectedCase || aiAnalyzing || supplierChatId) return;
     setAiAnalyzing(true);
     setAiUpdatedFields([]);
     try {
@@ -202,6 +227,10 @@ export default function App() {
 
   async function sendSummaryToCustomer() {
     if (!selectedCase || !summary || sendingSummary) return;
+    if (!canCommunicate) {
+      setCaseError("Claim this customer before sending anything to the customer.");
+      return;
+    }
     const summaryText = summary.manualSummary ?? summaryToText(summary, locale);
     if (!summaryText.trim()) return;
     setSendingSummary(true);
@@ -302,9 +331,18 @@ export default function App() {
 
   async function assignSupplier(supplierId: string) {
     if (!selectedCase) return;
+    if (!canCommunicate) {
+      setCaseError("Only the Klook employee who claimed this customer can change the assignment.");
+      return;
+    }
     const previousSupplierId = selectedCase.assignedSupplierId;
     const updated = await api.assign(selectedCase.id, supplierId);
     setCases(current => current.map(item => item.id === updated.id ? updated : item));
+    setInquirySelectionMode(false);
+    setSupervisedSupplierId(supplierId);
+    openSupplierChat(supplierId);
+    const latestInquiry = [...(supplierInquiries[supplierId] ?? [])].reverse().find(inquiry => inquiry.text.includes(`Customer: ${selectedCase.customerName}`));
+    setAssignmentRecords(current => [...current, { supplierId, caseId: selectedCase.id, customerName: selectedCase.customerName, assignedAt: new Date().toISOString(), inquiryText: latestInquiry?.text ?? "Assigned after direct supplier chat · No inquiry sent" }]);
     if (previousSupplierId !== supplierId) {
       setSuppliers(current => current.map(item => item.id === supplierId
         ? { ...item, activeCases: item.activeCases + 1 }
@@ -316,6 +354,10 @@ export default function App() {
 
   function requestAssignment(supplierId: string) {
     if (!selectedCase) return;
+    if (!canCommunicate) {
+      setCaseError("Only the Klook employee who claimed this customer can change the assignment.");
+      return;
+    }
     if (selectedCase.assignedSupplierId && selectedCase.assignedSupplierId !== supplierId) {
       setAssignmentConfirm({ supplierId, action: "BLOCKED" });
       return;
@@ -325,6 +367,11 @@ export default function App() {
 
   async function confirmAssignment() {
     if (!selectedCase || !assignmentConfirm || assignmentBusy) return;
+    if (!canCommunicate) {
+      setAssignmentConfirm(null);
+      setCaseError("Only the Klook employee who claimed this customer can change the assignment.");
+      return;
+    }
     if (assignmentConfirm.action === "BLOCKED") {
       setAssignmentConfirm(null);
       return;
@@ -337,6 +384,9 @@ export default function App() {
         const updated = await api.unassign(selectedCase.id);
         setCases(current => current.map(item => item.id === updated.id ? updated : item));
         setSuppliers(current => current.map(item => item.id === previousSupplierId ? { ...item, activeCases: Math.max(0, item.activeCases - 1) } : item));
+        if (supervisedSupplierId === previousSupplierId) setSupervisedSupplierId("");
+        setSupplierChatId("");
+        setInquirySelectionMode(false);
       } else {
         await assignSupplier(assignmentConfirm.supplierId);
       }
@@ -359,10 +409,9 @@ export default function App() {
     if (firstAssignedCase) setSelectedCaseId(firstAssignedCase.id);
   }
 
-  async function control(action: string) {
-    if (!selectedCase) return;
-    const updated = await api.control(selectedCase.id, action);
-    setCases(current => current.map(item => item.id === updated.id ? updated : item));
+  function openSupplierChat(supplierId: string) {
+    setSupplierChatId(supplierId);
+    setReadSupplierIds(current => current.includes(supplierId) ? current : [...current, supplierId]);
   }
 
   async function saveSummary() {
@@ -377,6 +426,55 @@ export default function App() {
     if (!summary) return;
     setSummaryDraft(summary.manualSummary ?? summaryToText(summary, locale));
     setEditingSummary(true);
+  }
+
+  async function prioritizeCustomers() {
+    if (priorityAnalyzing) return;
+    setPriorityAnalyzing(true);
+    setPriorities(await mockCustomerPriorities(cases));
+    setPriorityAnalyzing(false);
+  }
+
+  async function analyzeSupplierMatches() {
+    if (supplierMatching) return;
+    setSupplierMatching(true);
+    const matches = await mockSupplierMatches(summary, suppliers);
+    setSupplierMatches(matches);
+    setSupplierMatching(false);
+  }
+
+  async function startSupplierInquiry() {
+    if (!summary || supplierMatching) return;
+    if (selectedCase?.assignedSupplierId) {
+      setCaseError("This customer is already assigned. Supplier inquiry is now closed.");
+      return;
+    }
+    if (!canCommunicate) {
+      setCaseError("Claim this customer before contacting suppliers.");
+      return;
+    }
+    setSupplierChatId("");
+    setInquirySelectionMode(true);
+    setSupplierMatching(true);
+    const matches = await mockSupplierMatches(summary, suppliers);
+    setSupplierMatches(matches);
+    setSupplierMatching(false);
+  }
+
+  function sendSupplierInquiry(supplierId: string) {
+    if (!selectedCase || !summary) {
+      setCaseError("Generate the AI Summary before sending a supplier inquiry.");
+      return;
+    }
+    if (!canCommunicate) {
+      setCaseError("Claim this customer before sending a supplier inquiry.");
+      return;
+    }
+    const id = `INQ-${new Date().toISOString().slice(0, 10).replaceAll("-", "")}-${String(Date.now()).slice(-3)}`;
+    const text = `${id}\nCustomer: ${selectedCase.customerName}\n\n${summary.manualSummary ?? summaryToText(summary, locale)}`;
+    setSupplierInquiries(current => ({ ...current, [supplierId]: [...(current[supplierId] ?? []), { id, text }] }));
+    openSupplierChat(supplierId);
+    setCaseError("");
   }
 
   return (
@@ -411,53 +509,7 @@ export default function App() {
       </header>
 
       <section className="workspace">
-        <aside className="panel customers">
-          <div className={`panel-title customer-panel-title ${supervisingSupplier ? "supervising" : ""}`} style={supervisingSupplier ? { "--supplier-color": supplierColor(supervisingSupplier.id) } as CSSProperties : undefined}>
-            <span><Users size={18} /><strong>{supervisingSupplier ? `Supervising · ${supervisingSupplier.name}` : t(locale, "customerList")}</strong></span>
-            {supervisingSupplier && <button onClick={() => setSupervisedSupplierId("")}>{supervisedCaseCount} cases · Exit</button>}
-          </div>
-          <div className="customer-list">
-            {sortedCases.map(item => {
-              const related = supervisedSupplierId && item.assignedSupplierId === supervisedSupplierId;
-              const selected = item.id === selectedCaseId;
-              const unassigned = !item.assignedSupplierId;
-              const inactiveFor24Hours = listClock - new Date(item.lastCustomerMessageAt ?? item.lastActivity).getTime() >= 24 * 60 * 60 * 1000 || item.contactState === "PUBLIC_POOL";
-              const newUnassigned = unassigned && !inactiveFor24Hours && item.contactState !== "PUBLIC_POOL";
-              const publicUnread = item.publicUnread ?? item.unread;
-              const internalUnread = item.internalUnread ?? 0;
-              const commercialUnread = item.commercialUnread ?? 0;
-              return (
-                <button
-                  key={item.id}
-                  className={`customer-card ${selected ? "selected" : ""} ${related ? "related" : ""} ${item.assignedSupplierId ? "assigned" : ""} ${newUnassigned ? "new-unassigned" : ""}`}
-                  style={item.assignedSupplierId ? { "--supplier-color": supplierColor(item.assignedSupplierId) } as CSSProperties : undefined}
-                  onClick={() => setSelectedCaseId(item.id)}
-                >
-                  <div className="card-row">
-                    <strong className="customer-name">
-                      {newUnassigned && <i className="new-customer-pulse" />}
-                      <span className="customer-name-text">{item.customerName}</span>
-                      {newUnassigned && <span className="unassigned-timer">WTG {formatWaitingTime(item.connectedAt ?? item.lastActivity, listClock)}</span>}
-                    </strong>
-                    {item.urgent && <AlertTriangle size={14} />}
-                  </div>
-                  <div className="customer-facts"><span>{new Date(item.lastActivity).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}</span><span>{item.destination}</span><span>{item.language}</span></div>
-                  <div className="preview">{item.lastMessage}</div>
-                  <div className="card-row">
-                    <span className="badge im-badge">{item.channel}</span>
-                    {inactiveFor24Hours && <span className="public-pool-status">Public pool</span>}
-                    {item.assignedSupplierId && <span className="assigned-supplier"><i />{suppliers.find(supplier => supplier.id === item.assignedSupplierId)?.name ?? "Assigned supplier"}</span>}
-                    <span className="message-counters">
-                      {publicUnread > 0 && <span className="public-unread" title="Unread public messages">{publicUnread}</span>}
-                      {internalUnread > 0 && <span className="internal-unread" title="Unread internal messages">{internalUnread}</span>}
-                      {commercialUnread > 0 && <span className="commercial-unread" title="Supplier price, payment, link or discount alert">{commercialUnread}</span>}
-                    </span>
-                  </div>
-                </button>
-              );
-            })}
-          </div>
-        </aside>
+        <CustomerList cases={cases} suppliers={suppliers} selectedCaseId={selectedCaseId} supervisedSupplierId={supervisedSupplierId} priorities={priorities} analyzing={priorityAnalyzing} now={listClock} supplierColor={supplierColor} onSelect={setSelectedCaseId} onPrioritize={() => void prioritizeCustomers()} onExitSupervision={() => setSupervisedSupplierId("")} />
 
         <section className="panel center">
           {selectedCase ? (
@@ -465,8 +517,8 @@ export default function App() {
               <div className="case-header">
                 <div>
                   <div className="case-title-line">
-                    <h2>{selectedCase.customerName}</h2>
-                    {selectedCase.controlState === "KLOOK_TAKEN_CONTROL" && <span className="official-control-status"><LockKeyhole size={12} />Official control · Supplier blocked</span>}
+                    <h2>{activeSupplierChat?.name ?? selectedCase.customerName}</h2>
+                    {activeSupplierChat && <span className="supplier-chat-header-badge"><MessageCircle size={12} />Supplier chat</span>}
                     {caseDetailsCollapsed && <span className={`compact-claim-status ${selectedCase.claimedByUserId ? "locked" : "available"}`}>
                       {selectedCase.claimedByUserId ? <LockKeyhole size={12} /> : <UnlockKeyhole size={12} />}
                       {selectedCase.claimedByUserId ? `Handling now: ${selectedCase.claimedByUserName}` : "Available to claim"}
@@ -478,11 +530,9 @@ export default function App() {
                       <LockKeyhole size={12} />Claim
                     </button>}
                   </div>
-                  <p>{selectedCase.caseNumber} · {selectedCase.destination} · {selectedCase.travelDate} · {selectedCase.travelers} travelers</p>
-                </div>
-                <div className="control-actions">
-                  <button className="case-control-button take-control" onClick={() => control("TAKE_CONTROL")} disabled={selectedCase.controlState === "KLOOK_TAKEN_CONTROL"}>{selectedCase.controlState === "KLOOK_TAKEN_CONTROL" ? "In official control" : t(locale, "takeControl")}</button>
-                  <button className="case-control-button return-control" onClick={() => control("RETURN_TO_SUPPLIER")} disabled={!selectedCase.assignedSupplierId || selectedCase.controlState !== "KLOOK_TAKEN_CONTROL"}>{t(locale, "returnSupplier")}</button>
+                  <p>{activeSupplierChat
+                    ? `Private supplier conversation · ${activeSupplierChat.regions.join(" · ")} · ${activeSupplierChat.languages.join(" · ")}`
+                    : `${selectedCase.caseNumber} · ${selectedCase.destination} · ${selectedCase.travelDate} · ${selectedCase.travelers} travelers`}</p>
                 </div>
               </div>
 
@@ -515,14 +565,14 @@ export default function App() {
                 </section>
               </div>
 
-              <section className={`summary ${caseDetailsCollapsed ? "collapsed" : ""}`}>
+              {!activeSupplierChat && <section className={`summary ${caseDetailsCollapsed ? "collapsed" : ""}`}>
                 <div className="summary-header">
                   <div className="summary-heading">
                     <strong>{t(locale, "aiSummary")}</strong>
                     {aiAnalyzing ? <span className="ai-live-state analyzing"><Sparkles size={12} />{locale === "zh-TW" ? "AI 分析中…" : "AI analyzing…"}</span>
                       : pendingSummaryMessages > 0 ? <span className="ai-live-state pending"><AlertCircle size={12} />{pendingSummaryMessages} {locale === "zh-TW" ? "則新訊息待總結" : `new message${pendingSummaryMessages > 1 ? "s" : ""} to summarize`}</span>
                       : aiUpdatedFields.length > 0 ? <span className="ai-live-state updated"><CheckCircle2 size={12} />{locale === "zh-TW" ? "已更新" : "Updated"}: {aiUpdatedFields.join(" · ")}</span>
-                      : !caseDetailsCollapsed && <> · <span>{t(locale, "klookOnly")}</span> · <span>{summary ? new Date(summary.updatedAt).toLocaleTimeString() : "—"}</span></>}
+                      : !caseDetailsCollapsed && <> · <span>{locale === "zh-TW" ? "僅總結遊客對話" : "Customer conversation only"}</span> · <span>{t(locale, "klookOnly")}</span> · <span>{summary ? new Date(summary.updatedAt).toLocaleTimeString() : "—"}</span></>}
                   </div>
                   <div className="summary-actions">
                     <button className={`generate-summary ${pendingSummaryMessages > 0 ? "has-updates" : ""}`} onClick={generateAiSummary} disabled={aiAnalyzing}>
@@ -530,9 +580,10 @@ export default function App() {
                     </button>
                     {!caseDetailsCollapsed && <>
                       <button onClick={beginEditingSummary} disabled={!summary}>{t(locale, "edit")}</button>
-                      <button className={`send-summary-button ${tab === "INTERNAL_CHAT" ? "internal" : ""}`} onClick={sendSummaryToCurrentChat} disabled={sendingSummary || (tab !== "INTERNAL_CHAT" && !summary)}>
-                        <Send size={14} />{sendingSummary ? (locale === "zh-TW" ? "發送中…" : "Sending…") : (locale === "zh-TW" ? "發送到目前聊天" : "Send to the chat")}
+                      <button className="send-summary-button" onClick={sendSummaryToCustomer} disabled={sendingSummary || !summary || !canCommunicate} title={!canCommunicate ? "Claim this customer first" : undefined}>
+                        <Send size={14} />{sendingSummary ? (locale === "zh-TW" ? "發送中…" : "Sending…") : (locale === "zh-TW" ? "遊客" : "Customer")}
                       </button>
+                      <button className="send-supplier-inquiry" onClick={() => void startSupplierInquiry()} disabled={!summary || supplierMatching || !canCommunicate || Boolean(selectedCase.assignedSupplierId)} title={selectedCase.assignedSupplierId ? "Supplier already assigned" : !canCommunicate ? "Claim this customer first" : undefined}><MessageCircle size={14} />{supplierMatching ? "AI matching…" : "Supplier"}</button>
                     </>}
                     <button className="collapse-details" onClick={() => setCaseDetailsCollapsed(value => !value)}>
                       {caseDetailsCollapsed ? <ChevronDown size={15} /> : <ChevronUp size={15} />}
@@ -575,8 +626,9 @@ export default function App() {
                     ) : <div className="empty">No summary yet.</div>}
                   </div>
                 </div>
-              </section>
+              </section>}
 
+              {supplierChatId && suppliers.find(item => item.id === supplierChatId) ? <SupplierDirectConversation supplier={suppliers.find(item => item.id === supplierChatId)!} tourCase={selectedCase} inquiries={supplierInquiries[supplierChatId] ?? []} canSend={canCommunicate} onClose={() => setSupplierChatId("")} /> : <>
               <div className="conversation-header">
                 <div>
                   <strong>{locale === "zh-TW" ? "案件對話" : "Case conversation"}</strong>
@@ -614,57 +666,20 @@ export default function App() {
                   <button className={tab === "CUSTOMER_CHAT" ? "active public" : ""} onClick={() => setTab("CUSTOMER_CHAT")} title="Visible to customer"><Globe2 size={14} />Public</button>
                   <button className={tab === "INTERNAL_CHAT" ? "active private" : ""} onClick={() => setTab("INTERNAL_CHAT")} title="Only Klook and suppliers can see"><LockKeyhole size={14} />Private</button>
                 </div>
-                <textarea value={draft} onChange={e => setDraft(e.target.value)} placeholder={tab === "CUSTOMER_CHAT" ? "Message to the customer…" : "Private note to the supplier…"} />
-                <select className="quick-question-select" aria-label={locale === "zh-TW" ? "常用問題" : "Quick questions"} value="" onChange={event => event.target.value && setDraft(event.target.value)}>
+                {!canCommunicate && <div className="claim-required-notice"><LockKeyhole size={13} />Claim this customer to send messages</div>}
+                <textarea value={draft} disabled={!canCommunicate} onChange={e => setDraft(e.target.value)} placeholder={canCommunicate ? (tab === "CUSTOMER_CHAT" ? "Message to the customer…" : "Private note to the supplier…") : "Claim this customer before communicating…"} />
+                <select disabled={!canCommunicate} className="quick-question-select" aria-label={locale === "zh-TW" ? "常用問題" : "Quick questions"} value="" onChange={event => event.target.value && setDraft(event.target.value)}>
                   <option value="">{locale === "zh-TW" ? "常用" : "Quick"}</option>
                   {quickQuestions.map((question, index) => <option key={question} value={question}>{index + 1}. {question}</option>)}
                 </select>
-                <button className="primary composer-send" onClick={sendMessage}><Send size={16} />Send</button>
+                <button className="primary composer-send" disabled={!canCommunicate} onClick={sendMessage}><Send size={16} />Send</button>
               </div>
+              </>}
             </>
           ) : <div className="empty">Select a customer.</div>}
         </section>
 
-        <aside className="panel suppliers">
-          <div className="panel-title supplier-title"><span><MessageCircle size={18} /><strong>{t(locale, "supplierHub")}</strong></span><button onClick={() => setAddingSupplier(value => !value)}>+ Supplier</button></div>
-          <div className="supplier-list">
-            {supplierCreateFeedback && <div className="supplier-create-feedback"><CheckCircle2 size={13} />{supplierCreateFeedback}</div>}
-            {addingSupplier && <div className="supplier-form">
-              <strong>Add supplier & prepare invitation</strong>
-              <label><span>Supplier name</span><input value={supplierNameDraft} onChange={e => setSupplierNameDraft(e.target.value)} placeholder="e.g. Tokyo Premium Travel" /></label>
-              <label><span>Service regions</span><input value={supplierRegionsDraft} onChange={e => setSupplierRegionsDraft(e.target.value)} placeholder="Tokyo, Hakone" /></label>
-              <label><span>Guide languages</span><input value={supplierLanguagesDraft} onChange={e => setSupplierLanguagesDraft(e.target.value)} placeholder="English, 日本語, 繁體中文" /></label>
-              <label><span>Customer service email 1 · Required</span><input type="email" value={supplierContactEmailDraft} onChange={e => setSupplierContactEmailDraft(e.target.value)} placeholder="support@supplier.com" /></label>
-              <label><span>Customer service email 2 · Optional</span><input type="email" value={supplierContactEmail2Draft} onChange={e => setSupplierContactEmail2Draft(e.target.value)} placeholder="second-agent@supplier.com" /></label>
-              <small><LockKeyhole size={12} />The backend will send each agent an independent private link and verification code.</small>
-              <div><button onClick={() => setAddingSupplier(false)}>Cancel</button><button className="primary create-supplier-button" onClick={addSupplier}>Create & send invite</button></div>
-            </div>}
-            {suppliers.map(supplier => {
-              const assignedCaseCount = cases.filter(item => item.assignedSupplierId === supplier.id).length;
-              return (
-              <article key={supplier.id} className={`supplier-card ${supervisedSupplierId === supplier.id ? "related" : ""}`} style={{ "--supplier-color": supplierColor(supplier.id) } as CSSProperties}>
-                <div className="card-row">
-                  <strong>{supplier.name}</strong>
-                  <span className={`status ${supplier.online ? "online" : "offline"}`}>{supplier.online ? "Online" : "Offline"}</span>
-                </div>
-                <div className="muted one-line">{supplier.regions.join(" · ")}</div>
-                <div className="tags">{supplier.languages.map(l => <span key={l}>{l}</span>)}</div>
-                {(supplier.contactEmails?.length || supplier.contactEmail) && <div className="supplier-contact"><span>{(supplier.contactEmails?.length ? supplier.contactEmails : [supplier.contactEmail]).filter(Boolean).join(" · ")}</span><b className={supplier.connectionStatus === "CONNECTED" ? "connected" : "pending"}>{supplier.connectionStatus === "CONNECTED" ? "Connected" : "Invite pending"}</b></div>}
-                <div className="supplier-footer">
-                  <small>{assignedCaseCount} {t(locale, "activeCases")}</small>
-                  <div>
-                    <button className={selectedCase?.assignedSupplierId === supplier.id ? "cancel-assignment-button" : ""} onClick={() => requestAssignment(supplier.id)}>{selectedCase?.assignedSupplierId === supplier.id ? "Cancel" : t(locale, "assign")}</button>
-                    <button className={supervisedSupplierId === supplier.id ? "supervising-button" : ""} onClick={() => toggleSupervise(supplier.id)}>
-                      <span>{supervisedSupplierId === supplier.id ? "Exit" : t(locale, "supervise")}</span>
-                      <b className="supervise-count">{assignedCaseCount}</b>
-                    </button>
-                  </div>
-                </div>
-              </article>
-              );
-            })}
-          </div>
-        </aside>
+        <SupplierHub suppliers={suppliers} cases={cases} matches={supplierMatches} matching={supplierMatching} inquiryMode={inquirySelectionMode} canContact={canCommunicate} readSupplierIds={readSupplierIds} assignmentRecords={assignmentRecords} inquiredSupplierIds={Object.entries(supplierInquiries).filter(([, inquiries]) => inquiries.some(inquiry => inquiry.text.includes(`Customer: ${selectedCase?.customerName ?? ""}`))).map(([supplierId]) => supplierId)} activeSupplierId={supplierChatId} assignedSupplierId={selectedCase?.assignedSupplierId} supervisedSupplierId={supervisedSupplierId} supplierColor={supplierColor} onAnalyze={() => void analyzeSupplierMatches()} onCancelInquiry={() => setInquirySelectionMode(false)} onSupervise={toggleSupervise} onChat={openSupplierChat} onInquiry={sendSupplierInquiry} onAssign={requestAssignment} />
       </section>
     </main>
   );

@@ -1,0 +1,94 @@
+import React from "react";
+import { Check, ChevronRight, MessageCircle, Search, Send, Sparkles, X } from "lucide-react";
+import type { CSSProperties } from "react";
+import type { Supplier, TourCase } from "@klook/shared";
+import type { SupplierMatch } from "../features/rfq/types";
+
+interface Props {
+  suppliers: Supplier[];
+  cases: TourCase[];
+  matches: SupplierMatch[];
+  matching: boolean;
+  inquiryMode: boolean;
+  canContact: boolean;
+  readSupplierIds: string[];
+  assignmentRecords: Array<{ supplierId: string; caseId: string; customerName: string; assignedAt: string; inquiryText: string }>;
+  inquiredSupplierIds: string[];
+  activeSupplierId: string;
+  assignedSupplierId?: string;
+  supervisedSupplierId: string;
+  supplierColor: (id?: string) => string;
+  onAnalyze: () => void;
+  onCancelInquiry: () => void;
+  onSupervise: (supplierId: string) => void;
+  onChat: (supplierId: string) => void;
+  onInquiry: (supplierId: string) => void;
+  onAssign: (supplierId: string) => void;
+}
+
+export function SupplierHub({ suppliers, cases, matches, matching, inquiryMode, canContact, readSupplierIds, assignmentRecords, inquiredSupplierIds, activeSupplierId, assignedSupplierId, supervisedSupplierId, supplierColor, onAnalyze, onCancelInquiry, onSupervise, onChat, onInquiry, onAssign }: Props) {
+  const [searchOpen, setSearchOpen] = React.useState(false);
+  const [query, setQuery] = React.useState("");
+  const [detailSupplierId, setDetailSupplierId] = React.useState("");
+  const visible = suppliers.filter(item => `${item.name} ${item.regions.join(" ")} ${item.languages.join(" ")}`.toLowerCase().includes(query.toLowerCase()));
+  const matchById = new Map(matches.map(item => [item.supplierId, item]));
+  const detailSupplier = suppliers.find(item => item.id === detailSupplierId);
+  const detailAssigned = detailSupplier?.id === assignedSupplierId;
+  const detailMatch = detailSupplier ? matchById.get(detailSupplier.id) : undefined;
+  const detailRecords = detailSupplier ? assignmentRecords.filter(record => record.supplierId === detailSupplier.id).sort((a, b) => new Date(b.assignedAt).getTime() - new Date(a.assignedAt).getTime()) : [];
+  const todayKey = new Date().toLocaleDateString();
+  const detailTodayCount = detailRecords.filter(record => new Date(record.assignedAt).toLocaleDateString() === todayKey).length;
+  const ordered = (matches.length ? matches.map(match => suppliers.find(item => item.id === match.supplierId)).filter(Boolean) : visible)
+    .sort((a, b) => a?.id === assignedSupplierId ? -1 : b?.id === assignedSupplierId ? 1 : 0);
+  const cardRefs = React.useRef(new Map<string, HTMLElement>());
+  const previousPositions = React.useRef(new Map<string, DOMRect>());
+
+  React.useLayoutEffect(() => {
+    const nextPositions = new Map<string, DOMRect>();
+    cardRefs.current.forEach((element, id) => {
+      const next = element.getBoundingClientRect();
+      nextPositions.set(id, next);
+      const previous = previousPositions.current.get(id);
+      if (previous) {
+        const deltaX = previous.left - next.left;
+        const deltaY = previous.top - next.top;
+        if (Math.abs(deltaX) > 1 || Math.abs(deltaY) > 1) {
+          element.animate([{ transform: `translate(${deltaX}px, ${deltaY}px)` }, { transform: "translate(0, 0)" }], { duration: 680, easing: "cubic-bezier(.2,.8,.2,1)" });
+        }
+      }
+    });
+    previousPositions.current = nextPositions;
+  }, [ordered.map(item => item?.id).join("|")]);
+
+  return <aside className="panel suppliers upgraded-hub">
+    {detailSupplier && <div className="supplier-drawer-backdrop" onMouseDown={() => setDetailSupplierId("")}><section className="supplier-drawer" onMouseDown={event => event.stopPropagation()}>
+      <div className="drawer-heading"><div><small>Supplier profile</small><h2>{detailSupplier.name}</h2></div><button onClick={() => setDetailSupplierId("")}><X size={15} /></button></div>
+      {detailMatch && <div className="drawer-match"><strong>{detailMatch.score}% match</strong><span>{detailMatch.reasons.join(" · ")}</span></div>}
+      <dl><div><dt>Service areas</dt><dd>{detailSupplier.regions.join(" · ")}</dd></div><div><dt>Languages</dt><dd>{detailSupplier.languages.join(" · ")}</dd></div><div><dt>Specialties</dt><dd>{detailSupplier.specialties.join(" · ") || "Custom tours"}</dd></div><div><dt>Availability</dt><dd>{detailSupplier.online ? "Available now" : "Offline"}</dd></div>{detailMatch && <><div><dt>Response</dt><dd>{detailMatch.responseTime}</dd></div><div><dt>Performance</dt><dd>{detailMatch.completedTours} tours · ★ {detailMatch.rating.toFixed(1)}</dd></div></>}</dl>
+      <div className="drawer-simple-actions"><button onClick={() => { onChat(detailSupplier.id); setDetailSupplierId(""); }}><MessageCircle size={13} />Chat</button>{inquiryMode && !inquiredSupplierIds.includes(detailSupplier.id) && <button disabled={!canContact} className="drawer-send-inquiry" onClick={() => { onInquiry(detailSupplier.id); setDetailSupplierId(""); }}><Send size={13} />Send inquiry</button>}<button className={detailAssigned ? "cancel-assignment" : "assign-now"} disabled={!canContact || Boolean(assignedSupplierId && !detailAssigned)} onClick={() => { onAssign(detailSupplier.id); setDetailSupplierId(""); }}>{detailAssigned ? "Cancel assignment" : "Assign supplier"}</button></div>
+      <section className="daily-assignment-history"><div className="history-heading"><strong>Daily assignments</strong><span>{detailTodayCount} today · {detailRecords.length} total</span></div>{detailRecords.length ? detailRecords.map(record => <article key={`${record.caseId}-${record.assignedAt}`}><div><strong>{record.customerName}</strong><time>{new Date(record.assignedAt).toLocaleDateString()} · {new Date(record.assignedAt).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}</time></div><p>{record.inquiryText}</p></article>) : <div className="empty-history">No assignment records yet.</div>}</section>
+    </section></div>}
+    <div className="panel-title supplier-title"><span><MessageCircle size={18} /><strong>Supplier Hub</strong></span><button onClick={() => setSearchOpen(value => !value)}>{searchOpen ? <X size={12} /> : <Search size={12} />}</button></div>
+    <div className="supplier-list simple-supplier-list">
+      <section className={`recommendation-header ${inquiryMode ? "inquiry-selection-header" : ""}`}><div><span>{inquiryMode ? "Select suppliers" : "Suppliers"}</span><small>{inquiryMode ? "AI ranked the matches. Review details, then send to one or more suppliers." : "Click any supplier to start a private chat"}</small></div>{inquiryMode ? <button onClick={onCancelInquiry}><Check size={12} />Done</button> : <button onClick={onAnalyze} disabled={matching}><Sparkles size={12} />{matching ? "Matching…" : "AI sort"}</button>}</section>
+      {matching && <div className="supplier-analyzing"><Sparkles size={14} />Finding the fastest suitable suppliers…</div>}
+      {searchOpen && <div className="supplier-search"><Search size={14} /><input autoFocus value={query} onChange={event => setQuery(event.target.value)} placeholder="Search suppliers" /></div>}
+      {ordered.map(supplier => {
+        if (!supplier) return null;
+        const match = matchById.get(supplier.id);
+        const assigned = assignedSupplierId === supplier.id;
+        const activeChat = activeSupplierId === supplier.id;
+        const unread = readSupplierIds.includes(supplier.id) || activeChat ? 0 : cases.filter(item => item.assignedSupplierId === supplier.id).reduce((total, item) => total + (item.commercialUnread ?? 0), 0);
+        const assignedLast24h = assignmentRecords.filter(record => record.supplierId === supplier.id && Date.now() - new Date(record.assignedAt).getTime() <= 86_400_000).length;
+        const inquirySent = inquiredSupplierIds.includes(supplier.id);
+        const openSupplier = () => onChat(supplier.id);
+        return <article key={supplier.id} ref={element => { if (element) cardRefs.current.set(supplier.id, element); else cardRefs.current.delete(supplier.id); }} role="button" tabIndex={0} onClick={openSupplier} onKeyDown={event => event.key === "Enter" && openSupplier()} className={`supplier-card match-card supplier-chat-entry ${assigned ? "assigned-now" : ""} ${inquiryMode ? "inquiry-mode-card" : ""} ${activeChat ? "active-supplier-chat" : ""}`} style={{ "--supplier-color": supplierColor(supplier.id) } as CSSProperties}>
+          <div className="card-row"><strong>{supplier.name}</strong><div className="supplier-card-badges">{unread > 0 && <span className="supplier-unread"><MessageCircle size={10} />{unread}</span>}{assigned ? <span className="assigned-label"><Check size={10} />Assigned</span> : match && <span className="match-score">{match.score}%</span>}</div></div>
+          <div className="muted one-line">{supplier.regions.join(" · ")} · {supplier.languages.join(" · ")}</div>
+          {match && <div className="match-reasons">{match.reasons.slice(0, 3).map(reason => <span key={reason}><Check size={10} />{reason}</span>)}</div>}
+          {inquiryMode ? <div className="ranked-inquiry-actions"><button className="ranked-details" onClick={event => { event.stopPropagation(); setDetailSupplierId(supplier.id); }}>Details <ChevronRight size={12} /></button>{inquirySent ? <span className="inquiry-sent-status"><Check size={12} />Inquiry sent</span> : <button disabled={!canContact} className="send-ranked-inquiry" onClick={event => { event.stopPropagation(); onInquiry(supplier.id); }}><Send size={12} />Send inquiry</button>}</div> : <><div className="simple-supplier-actions"><button onClick={event => { event.stopPropagation(); setDetailSupplierId(supplier.id); }}>Details <ChevronRight size={11} /></button><button className={supervisedSupplierId === supplier.id ? "supervising-button" : ""} onClick={event => { event.stopPropagation(); onSupervise(supplier.id); }}>{supervisedSupplierId === supplier.id ? "Monitoring" : "Supervise"}</button><button className={assigned ? "cancel-assignment" : "assign-now"} disabled={!canContact || Boolean(assignedSupplierId && !assigned)} onClick={event => { event.stopPropagation(); onAssign(supplier.id); }}>{assigned ? "Cancel assign" : "Assign"}</button></div><div className="assignment-24h"><span>Assigned in last 24h</span><b>{assignedLast24h}</b></div></>}
+        </article>;
+      })}
+    </div>
+  </aside>;
+}
