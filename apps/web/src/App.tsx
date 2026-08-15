@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState, type CSSProperties } from "react";
 import { io } from "socket.io-client";
-import { AlertCircle, AlertTriangle, CheckCircle2, ChevronDown, ChevronUp, Globe2, LockKeyhole, MessageCircle, Send, Sparkles, StickyNote, UnlockKeyhole, Users } from "lucide-react";
+import { AlertCircle, AlertTriangle, Bot, CheckCircle2, ChevronDown, ChevronUp, Eye, FileText, Globe2, LockKeyhole, MessageCircle, Paperclip, Pause, Play, Send, Sparkles, StickyNote, UnlockKeyhole, Users, X } from "lucide-react";
 import type { AISummary, ConversationTab, Locale, Message, Supplier, TourCase, User } from "@klook/shared";
 import { api } from "./lib/api";
 import { t } from "./lib/i18n";
@@ -13,6 +13,18 @@ import "./styles/app.css";
 
 const socket = io("http://localhost:4000");
 const supplierColors = ["#ff8738", "#43a5d5", "#8b6bdc", "#42a66b", "#d05f8d", "#d5a438"];
+const intakeTopics = [
+  { id: "destination", label: "Destination", question: "Which destination or destinations would you most like to visit?", answer: "Tokyo, with one day around Mt. Fuji" },
+  { id: "dates", label: "Dates", question: "What dates do you plan to travel, and how many days will the trip be?", answer: "August 20 to 25, for 6 days" },
+  { id: "departure", label: "Departure & pickup", question: "Where will you arrive from, and where should the first pickup be arranged?", answer: "We arrive at Haneda Airport and would like airport pickup" },
+  { id: "travelers", label: "Travelers", question: "How many adults and children are traveling? Please include the children’s ages.", answer: "2 adults and 2 children, aged 6 and 10" },
+  { id: "budget", label: "Budget", question: "What is your approximate total or per-person budget, and which currency should we use?", answer: "Around JPY 180,000 total" },
+  { id: "style", label: "Travel style", question: "What travel style and pace would feel most comfortable for your group?", answer: "A relaxed family trip without rushing" },
+  { id: "hotel", label: "Hotel", question: "What type of hotel, room arrangement or location would you prefer?", answer: "A family-friendly four-star hotel with one family room" },
+  { id: "transport", label: "Transport", question: "Would you prefer a private vehicle, public transport, or a combination of both?", answer: "Private vehicle for the main sightseeing days" },
+  { id: "services", label: "Guide & activities", question: "Do you need a guide, attraction tickets or any specific experiences?", answer: "A Mandarin guide and tickets for family attractions" },
+  { id: "special", label: "Special requirements", question: "Are there any must-visit places, dietary needs, accessibility needs or other special requests?", answer: "Child seats, hotel pickup and a vegetarian meal option" }
+];
 
 function supplierColor(supplierId?: string) {
   if (!supplierId) return "#9aa4ad";
@@ -74,6 +86,24 @@ export default function App() {
   const [pendingSummaryMessages, setPendingSummaryMessages] = useState(0);
   const [sendingSummary, setSendingSummary] = useState(false);
   const [summarySendFeedback, setSummarySendFeedback] = useState("");
+  const [intakeActive, setIntakeActive] = useState(false);
+  const [intakePaused, setIntakePaused] = useState(false);
+  const [intakeAnswers, setIntakeAnswers] = useState<Record<string, string>>({});
+  const [intakeMessages, setIntakeMessages] = useState<Message[]>([]);
+  const [intakeConfirmationStatus, setIntakeConfirmationStatus] = useState<"NONE" | "WAITING" | "CONFIRMED" | "CHANGES_REQUESTED" | "KLOOK_APPROVED">("NONE");
+  const [quoteItinerary, setQuoteItinerary] = useState("");
+  const [quoteHotel, setQuoteHotel] = useState("");
+  const [quoteCurrency, setQuoteCurrency] = useState("JPY");
+  const [quoteAmount, setQuoteAmount] = useState("");
+  const [quoteBasis, setQuoteBasis] = useState<"TOTAL" | "PER_PERSON">("TOTAL");
+  const [quoteValidUntil, setQuoteValidUntil] = useState("");
+  const [quoteInclusions, setQuoteInclusions] = useState("Private transport, itinerary planning and local support");
+  const [quoteExclusions, setQuoteExclusions] = useState("Flights, personal expenses and services not listed above");
+  const [quoteTerms, setQuoteTerms] = useState("Subject to availability. Final booking is confirmed after payment and written confirmation from Klook.");
+  const [quoteAttachments, setQuoteAttachments] = useState<string[]>([]);
+  const [quoteWorkspaceOpen, setQuoteWorkspaceOpen] = useState(false);
+  const [quoteSelectedLine, setQuoteSelectedLine] = useState("vehicle");
+  const [quotePreviewOpen, setQuotePreviewOpen] = useState(false);
   const [assignmentConfirm, setAssignmentConfirm] = useState<{ supplierId: string; action: "ASSIGN" | "UNASSIGN" | "BLOCKED" } | null>(null);
   const [assignmentBusy, setAssignmentBusy] = useState(false);
   const [listClock, setListClock] = useState(Date.now());
@@ -132,6 +162,24 @@ export default function App() {
   }, [selectedCaseId]);
 
   useEffect(() => {
+    if (!selectedCase) return;
+    setQuoteItinerary(summary
+      ? `Day 1 · ${summary.destination}\n${[...summary.mustVisit, ...summary.interests].filter(Boolean).join(" · ") || "Custom itinerary based on the confirmed customer requirements"}`
+      : `Day 1 · ${selectedCase.destination}\nCustom itinerary based on the confirmed customer requirements`);
+    setQuoteHotel("Hotel to be confirmed · Subject to availability");
+    const detectedCurrency = selectedCase.budget?.match(/JPY|USD|HKD|TWD|CNY/)?.[0];
+    const detectedAmount = selectedCase.budget?.match(/[\d,]+/)?.[0];
+    setQuoteCurrency(detectedCurrency ?? "JPY");
+    setQuoteAmount(detectedAmount ?? "");
+    const validUntil = new Date();
+    validUntil.setDate(validUntil.getDate() + 7);
+    setQuoteValidUntil(validUntil.toISOString().slice(0, 10));
+    setQuoteAttachments([]);
+    setQuoteWorkspaceOpen(false);
+    setQuotePreviewOpen(false);
+  }, [selectedCaseId, summary?.updatedAt]);
+
+  useEffect(() => {
     const onMessage = (message: Message) => {
       if (message.caseId === selectedCaseId) {
         setMessages(current => [...current, message]);
@@ -175,8 +223,13 @@ export default function App() {
     setSupplierMatches([]);
     setSupplierChatId("");
     setInquirySelectionMode(false);
+    setIntakeActive(false);
+    setIntakePaused(false);
+    setIntakeAnswers({});
+    setIntakeMessages([]);
+    setIntakeConfirmationStatus("NONE");
   }, [selectedCaseId]);
-  const visibleMessages = messages;
+  const visibleMessages = [...messages, ...intakeMessages].sort((a, b) => new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime());
   const sortedCases = useMemo(() => {
     const copy = [...cases];
     copy.sort((a, b) => {
@@ -194,6 +247,48 @@ export default function App() {
     return copy;
   }, [cases, supervisedSupplierId, listClock]);
 
+  function intakeMessage(senderName: string, senderRole: "KLOOK_AGENT" | "CUSTOMER", text: string): Message {
+    return { id: `intake-${crypto.randomUUID()}`, caseId: selectedCaseId, tab: "CUSTOMER_CHAT", senderId: senderRole === "CUSTOMER" ? `customer-${selectedCaseId}` : "klook-intake-agent", senderName, senderRole, text, kind: "CHAT", createdAt: new Date().toISOString() };
+  }
+
+  function startIntakeAgent() {
+    if (!selectedCase || intakeActive) return;
+    setIntakeActive(true);
+    setIntakePaused(false);
+    setIntakeConfirmationStatus("NONE");
+    setIntakeMessages(current => [...current, intakeMessage("Klook Trip Assistant", "KLOOK_AGENT", "I’ll help confirm your travel requirements one step at a time. You can reply naturally in text. Let’s begin: " + intakeTopics[0].question)]);
+  }
+
+  function toggleIntakeAgent() {
+    if (!intakeActive) return startIntakeAgent();
+    setIntakePaused(value => !value);
+  }
+
+  function simulateNextCustomerAnswer() {
+    if (!intakeActive || intakePaused || intakeConfirmationStatus !== "NONE") return;
+    const currentTopic = intakeTopics.find(topic => !intakeAnswers[topic.id]);
+    if (!currentTopic) return;
+    const nextAnswers = { ...intakeAnswers, [currentTopic.id]: currentTopic.answer };
+    setIntakeAnswers(nextAnswers);
+    const nextTopic = intakeTopics.find(topic => !nextAnswers[topic.id]);
+    const customerReply = intakeMessage(selectedCase?.customerName ?? "Customer", "CUSTOMER", currentTopic.answer);
+    if (nextTopic) {
+      const acknowledgement = intakeMessage("Klook Trip Assistant", "KLOOK_AGENT", `Thank you, I’ve recorded that. ${nextTopic.question}`);
+      setIntakeMessages(current => [...current, customerReply, acknowledgement]);
+      return;
+    }
+    setIntakeConfirmationStatus("WAITING");
+    setIntakeActive(false);
+    setIntakeMessages(current => [...current, customerReply, intakeMessage("Klook Trip Assistant", "KLOOK_AGENT", "I’ve completed your travel requirements. Please review the Klook Trip Requirement Confirmation below and reply with “Confirmed” or tell us what needs to change.")]);
+  }
+
+  function resetIntakeForChanges() {
+    setIntakeConfirmationStatus("CHANGES_REQUESTED");
+    setIntakeActive(true);
+    setIntakePaused(false);
+    setIntakeMessages(current => [...current, intakeMessage(selectedCase?.customerName ?? "Customer", "CUSTOMER", "I need to make a change."), intakeMessage("Klook Trip Assistant", "KLOOK_AGENT", "Of course. Please tell me which part you would like to change, and I’ll update the confirmation.")]);
+  }
+
   async function sendMessage() {
     if (!selectedCase || !draft.trim()) return;
     if (!canCommunicate) {
@@ -201,7 +296,8 @@ export default function App() {
       return;
     }
     try {
-      await api.sendMessage(selectedCase.id, tab, draft.trim());
+      await api.sendMessage(selectedCase.id, "CUSTOMER_CHAT", draft.trim());
+      if (intakeActive) setIntakePaused(true);
       setDraft("");
       setCaseError("");
     } catch (error) {
@@ -277,6 +373,52 @@ export default function App() {
       return;
     }
     void sendSummaryToCustomer();
+  }
+
+  function quoteToText() {
+    if (!selectedCase) return "";
+    return [
+      "[OFFICIAL KLOOK QUOTE]",
+      `${selectedCase.destination} Custom Tour`,
+      `${quoteCurrency} ${quoteAmount || "—"} · ${quoteBasis === "TOTAL" ? "Total" : "Per person"}`,
+      `${selectedCase.travelers} travelers · Valid until ${quoteValidUntil || "—"}`,
+      "",
+      "ITINERARY",
+      quoteItinerary,
+      "",
+      "HOTEL",
+      quoteHotel,
+      "",
+      "INCLUDES",
+      quoteInclusions,
+      "",
+      "EXCLUDES",
+      quoteExclusions,
+      "",
+      "TERMS",
+      quoteTerms,
+      quoteAttachments.length ? `\nATTACHMENTS\n${quoteAttachments.join(" · ")}` : ""
+    ].filter(value => value !== "").join("\n");
+  }
+
+  async function sendOfficialQuote() {
+    if (!selectedCase || sendingSummary || !quoteAmount.trim() || !quoteValidUntil || !quoteItinerary.trim() || !quoteTerms.trim()) return;
+    if (!canCommunicate) {
+      setCaseError("Claim this customer before sending an official quote.");
+      return;
+    }
+    setSendingSummary(true);
+    setSummarySendFeedback("");
+    try {
+      await api.sendSummaryToCustomer(selectedCase.id, quoteToText());
+      setQuotePreviewOpen(false);
+      setSummarySendFeedback("Official quote sent · Version 1");
+      window.setTimeout(() => setSummarySendFeedback(""), 3600);
+    } catch {
+      setSummarySendFeedback("Quote could not be sent. Please try again.");
+    } finally {
+      setSendingSummary(false);
+    }
   }
 
   function replaceCase(updated: TourCase) {
@@ -565,25 +707,21 @@ export default function App() {
                 </section>
               </div>
 
-              {!activeSupplierChat && <section className={`summary ${caseDetailsCollapsed ? "collapsed" : ""}`}>
+              {!activeSupplierChat && <section className={`summary quote-editor ${caseDetailsCollapsed ? "collapsed" : ""}`}>
                 <div className="summary-header">
                   <div className="summary-heading">
-                    <strong>{t(locale, "aiSummary")}</strong>
+                    <strong><FileText size={14} />AI Quote Editor</strong>
                     {aiAnalyzing ? <span className="ai-live-state analyzing"><Sparkles size={12} />{locale === "zh-TW" ? "AI 分析中…" : "AI analyzing…"}</span>
-                      : pendingSummaryMessages > 0 ? <span className="ai-live-state pending"><AlertCircle size={12} />{pendingSummaryMessages} {locale === "zh-TW" ? "則新訊息待總結" : `new message${pendingSummaryMessages > 1 ? "s" : ""} to summarize`}</span>
+                      : pendingSummaryMessages > 0 ? <span className="ai-live-state pending"><AlertCircle size={12} />{pendingSummaryMessages} {locale === "zh-TW" ? "則新訊息可更新報價" : `new message${pendingSummaryMessages > 1 ? "s" : ""} can update this quote`}</span>
                       : aiUpdatedFields.length > 0 ? <span className="ai-live-state updated"><CheckCircle2 size={12} />{locale === "zh-TW" ? "已更新" : "Updated"}: {aiUpdatedFields.join(" · ")}</span>
-                      : !caseDetailsCollapsed && <> · <span>{locale === "zh-TW" ? "僅總結遊客對話" : "Customer conversation only"}</span> · <span>{t(locale, "klookOnly")}</span> · <span>{summary ? new Date(summary.updatedAt).toLocaleTimeString() : "—"}</span></>}
+                      : !caseDetailsCollapsed && <><span className="quote-draft-status">Draft · Version 1</span><span>Internal editing · customer sees only the sent version</span></>}
                   </div>
                   <div className="summary-actions">
                     <button className={`generate-summary ${pendingSummaryMessages > 0 ? "has-updates" : ""}`} onClick={generateAiSummary} disabled={aiAnalyzing}>
-                      <Sparkles size={14} />{summary ? (locale === "zh-TW" ? "重新總結" : "Refresh summary") : (locale === "zh-TW" ? "生成總結" : "Generate summary")}
+                      <Sparkles size={14} />{locale === "zh-TW" ? "AI 更新" : "Update from AI"}
                     </button>
                     {!caseDetailsCollapsed && <>
-                      <button onClick={beginEditingSummary} disabled={!summary}>{t(locale, "edit")}</button>
-                      <button className="send-summary-button" onClick={sendSummaryToCustomer} disabled={sendingSummary || !summary || !canCommunicate} title={!canCommunicate ? "Claim this customer first" : undefined}>
-                        <Send size={14} />{sendingSummary ? (locale === "zh-TW" ? "發送中…" : "Sending…") : (locale === "zh-TW" ? "遊客" : "Customer")}
-                      </button>
-                      <button className="send-supplier-inquiry" onClick={() => void startSupplierInquiry()} disabled={!summary || supplierMatching || !canCommunicate || Boolean(selectedCase.assignedSupplierId)} title={selectedCase.assignedSupplierId ? "Supplier already assigned" : !canCommunicate ? "Claim this customer first" : undefined}><MessageCircle size={14} />{supplierMatching ? "AI matching…" : "Supplier"}</button>
+                      <button className="send-summary-button" onClick={() => setQuoteWorkspaceOpen(true)}><FileText size={14} />Open quote workspace</button>
                     </>}
                     <button className="collapse-details" onClick={() => setCaseDetailsCollapsed(value => !value)}>
                       {caseDetailsCollapsed ? <ChevronDown size={15} /> : <ChevronUp size={15} />}
@@ -594,51 +732,60 @@ export default function App() {
                 {summarySendFeedback && <div className="summary-send-feedback"><CheckCircle2 size={13} />{summarySendFeedback}</div>}
                 <div className={`collapsible-region summary-body-region ${caseDetailsCollapsed ? "is-collapsed" : ""}`} aria-hidden={caseDetailsCollapsed}>
                   <div className="collapsible-inner">
-                    {editingSummary ? (
-                      <div className="summary-editor">
-                        <textarea value={summaryDraft} onChange={e => setSummaryDraft(e.target.value)} />
-                        <div className="summary-editor-actions"><button onClick={() => setEditingSummary(false)}>Cancel</button><button className="primary" onClick={saveSummary}>Save changes</button></div>
-                      </div>
-                    ) : summary?.manualSummary ? (
-                      <div className="manual-summary-card">
-                        <div className="manual-summary-meta"><StickyNote size={13} /><strong>Manually edited</strong><span>{summary.manuallyEditedBy} · {summary.manuallyEditedAt ? new Date(summary.manuallyEditedAt).toLocaleTimeString() : ""}</span></div>
-                        <div className="manual-summary-text">{summary.manualSummary}</div>
-                      </div>
-                    ) : summary ? (
-                      <div className="summary-content">
-                    <div className="summary-section">
-                      <div className="summary-section-title">
-                        <Sparkles size={13} />
-                        {locale === "zh-TW" ? "目前結論" : "Current conclusions"}
-                      </div>
-                      <dl className="summary-list">
-                        {summary.destination && <div><dt>{locale === "zh-TW" ? "目的地" : "Destination"}</dt><dd>{summary.destination}</dd></div>}
-                        {summary.travelDate && <div><dt>{locale === "zh-TW" ? "日期" : "Travel date"}</dt><dd>{summary.travelDate}</dd></div>}
-                        {summary.travelers > 0 && <div><dt>{locale === "zh-TW" ? "人數" : "Travelers"}</dt><dd>{summary.travelers} {locale === "zh-TW" ? "人" : "people"}</dd></div>}
-                        {summary.budget && <div><dt>{locale === "zh-TW" ? "預算" : "Budget"}</dt><dd>{summary.budget}</dd></div>}
-                        {summary.language && <div><dt>{locale === "zh-TW" ? "語言" : "Language"}</dt><dd>{summary.language}</dd></div>}
-                        {summary.interests.length > 0 && <div><dt>{locale === "zh-TW" ? "興趣" : "Interests"}</dt><dd>{summary.interests.join(" · ")}</dd></div>}
-                        {summary.mustVisit.length > 0 && <div><dt>{locale === "zh-TW" ? "提及地點" : "Mentioned places"}</dt><dd>{summary.mustVisit.join(" · ")}</dd></div>}
-                        {summary.specialRequests.length > 0 && <div><dt>{locale === "zh-TW" ? "其他需求" : "Other requests"}</dt><dd>{summary.specialRequests.join(" · ")}</dd></div>}
-                      </dl>
-                    </div>
-                      </div>
-                    ) : <div className="empty">No summary yet.</div>}
+                    <button className="quote-workspace-launcher" onClick={() => setQuoteWorkspaceOpen(true)}><span><FileText size={18} /></span><div><strong>Quotation & inquiry result</strong><small>One shared result table for supplier inquiries, internal decisions and the customer quote</small></div><div className="quote-launcher-metrics"><b>{quoteCurrency} {quoteAmount || "—"}</b><span>Draft · 3 resource lines</span></div><ChevronUp size={16} /></button>
                   </div>
                 </div>
               </section>}
 
+              {quoteWorkspaceOpen && selectedCase && <div className="quote-workspace-backdrop"><section className="quote-workspace-page" role="dialog" aria-modal="true" aria-labelledby="quote-workspace-title">
+                <header className="quote-workspace-header"><div><span className="quote-workspace-kicker">Klook Custom Tour · Core workspace</span><h2 id="quote-workspace-title">Quotation & inquiry result</h2><p>{selectedCase.customerName} · {selectedCase.destination} · {selectedCase.travelDate} · {selectedCase.travelers} travelers</p></div><div className="quote-workspace-header-actions"><span className="quote-draft-status">Draft · Version 1</span><button onClick={() => setQuotePreviewOpen(true)}><Eye size={14} />Customer preview</button><button className="primary" onClick={() => setQuotePreviewOpen(true)}>Review & send</button><button className="quote-workspace-close" onClick={() => setQuoteWorkspaceOpen(false)}><X size={17} /></button></div></header>
+                <div className="quote-workspace-legend"><strong>Cell status</strong><span className="legend-empty">No information</span><span className="legend-ai">AI extracted</span><span className="legend-supplier">Supplier response</span><span className="legend-confirmed">Klook confirmed</span><span className="legend-risk">Conflict / expired</span><em>The table structure is permanent. Empty cells stay visible.</em></div>
+                <div className="quote-workspace-body">
+                  <main className="quote-result-area">
+                    <div className="quote-result-toolbar"><div><strong>Fixed result table</strong><span>Every conversation and decision should update a specific row</span></div><button className="generate-summary" onClick={generateAiSummary}><Sparkles size={13} />Update from customer chat</button></div>
+                    <div className="quote-fixed-table" role="table" aria-label="Quotation and inquiry results">
+                      <div className="quote-table-row quote-table-head" role="row"><span>Resource</span><span>Customer requirement</span><span>Supplier inquiry result</span><span>Internal cost</span><span>Customer quote</span><span>Status</span></div>
+                      <button className={`quote-table-row ${quoteSelectedLine === "hotel" ? "selected" : ""}`} onClick={() => setQuoteSelectedLine("hotel")} role="row"><strong>Hotel</strong><span className="cell-ai">{quoteHotel || ""}</span><span className="cell-empty"></span><span className="cell-empty"></span><span className="cell-empty"></span><span className="status-empty">Not requested</span></button>
+                      <button className={`quote-table-row ${quoteSelectedLine === "vehicle" ? "selected" : ""}`} onClick={() => setQuoteSelectedLine("vehicle")} role="row"><strong>Vehicle & driver</strong><span className="cell-ai">Private transport requested</span><span className="cell-supplier">Toyota Alphard · 10 hours<br />Available · Supplier S2</span><span className="cell-supplier">JPY 82,000</span><span className="cell-confirmed">JPY 98,000</span><span className="status-confirmed">Confirmed</span></button>
+                      <button className={`quote-table-row ${quoteSelectedLine === "guide" ? "selected" : ""}`} onClick={() => setQuoteSelectedLine("guide")} role="row"><strong>Guide</strong><span className="cell-ai">{summary?.language ? `${summary.language} service` : ""}</span><span className="cell-supplier">Mandarin guide available<br />8 hours · Supplier S3</span><span className="cell-supplier">JPY 38,000</span><span className="cell-empty"></span><span className="status-supplier">Review result</span></button>
+                      <button className={`quote-table-row ${quoteSelectedLine === "tickets" ? "selected" : ""}`} onClick={() => setQuoteSelectedLine("tickets")} role="row"><strong>Tickets / experiences</strong><span className="cell-ai">{summary?.mustVisit.join(" · ") || ""}</span><span className="cell-empty"></span><span className="cell-empty"></span><span className="cell-empty"></span><span className="status-empty">Waiting</span></button>
+                      <button className={`quote-table-row ${quoteSelectedLine === "other" ? "selected" : ""}`} onClick={() => setQuoteSelectedLine("other")} role="row"><strong>Other service</strong><span className="cell-empty"></span><span className="cell-empty"></span><span className="cell-empty"></span><span className="cell-empty"></span><span className="status-empty">No information</span></button>
+                    </div>
+                    <section className="quote-composition"><div className="quote-composition-title"><div><strong>Customer quote composition</strong><span>Only green confirmed values are included</span></div><div><label>Currency<select value={quoteCurrency} onChange={event => setQuoteCurrency(event.target.value)}><option>JPY</option><option>USD</option><option>HKD</option><option>TWD</option><option>CNY</option></select></label><label>Total<input value={quoteAmount} onChange={event => setQuoteAmount(event.target.value.replace(/[^\d,.]/g, ""))} placeholder="180,000" /></label><label>Valid until<input type="date" value={quoteValidUntil} onChange={event => setQuoteValidUntil(event.target.value)} /></label></div></div>
+                      <div className="quote-composition-grid"><label><span>Itinerary</span><textarea value={quoteItinerary} onChange={event => setQuoteItinerary(event.target.value)} /></label><label><span>Includes</span><textarea value={quoteInclusions} onChange={event => setQuoteInclusions(event.target.value)} /></label><label><span>Excludes</span><textarea value={quoteExclusions} onChange={event => setQuoteExclusions(event.target.value)} /></label><label><span>Service terms</span><textarea value={quoteTerms} onChange={event => setQuoteTerms(event.target.value)} /></label></div>
+                      <div className="quote-attachments customer-safe-files"><div><Paperclip size={13} /><strong>Customer-safe attachments</strong><span>Only files uploaded here can appear in the customer proposal</span></div><label><input type="file" accept=".pdf,.jpg,.jpeg,.png" multiple onChange={event => setQuoteAttachments(current => [...current, ...Array.from(event.target.files ?? []).map(file => file.name)])} />Add approved file</label>{quoteAttachments.map(file => <button key={file} onClick={() => setQuoteAttachments(current => current.filter(item => item !== file))}>{file}<X size={10} /></button>)}</div>
+                    </section>
+                  </main>
+                  <aside className="quote-linked-chat"><header><div><strong>Linked conversations</strong><span>{quoteSelectedLine === "vehicle" ? "Vehicle & driver" : quoteSelectedLine === "guide" ? "Guide" : quoteSelectedLine === "hotel" ? "Hotel" : quoteSelectedLine === "tickets" ? "Tickets / experiences" : "Other service"}</span></div><span className="internal-channel"><LockKeyhole size={10} />Internal</span></header>
+                    <nav><button className="active">Supplier</button><button>Klook internal</button><button>Customer</button></nav>
+                    <div className="quote-chat-context"><span>Linked result row</span><strong>{quoteSelectedLine === "vehicle" ? "Vehicle & driver" : quoteSelectedLine === "guide" ? "Guide" : quoteSelectedLine === "hotel" ? "Hotel" : quoteSelectedLine === "tickets" ? "Tickets / experiences" : "Other service"}</strong><small>New messages and quotes update this row only.</small></div>
+                    <div className="quote-chat-messages">{quoteSelectedLine === "vehicle" ? <><article><strong>Klook Agent</strong><p>Please quote a private vehicle for 4 guests in Tokyo.</p></article><article className="supplier"><strong>Fuji Local Experiences · S2</strong><p>Alphard is available for 10 hours. Cost is JPY 82,000.</p></article><div className="internal-file-vault"><div><LockKeyhole size={14} /><span><strong>Supplier_S2_vehicle_quote.pdf</strong><small>INTERNAL RFQ FILE · Supplier cost included</small></span></div><button disabled title="Internal RFQ files cannot be sent to customers">Customer sharing blocked</button><p>This file is isolated from Customer Conversation and customer Proposal attachments.</p></div><div className="chat-result-update"><CheckCircle2 size={13} />Result table updated</div></> : quoteSelectedLine === "guide" ? <><article><strong>Klook Agent</strong><p>Can you provide a Mandarin-speaking guide?</p></article><article className="supplier"><strong>Kansai Private Journey · S3</strong><p>Yes, 8 hours at JPY 38,000. Please confirm by tomorrow.</p></article><div className="internal-file-vault empty-vault"><LockKeyhole size={14} /><span><strong>Internal RFQ file vault</strong><small>Files uploaded here can never enter customer chat</small></span></div></> : <div className="quote-chat-empty"><MessageCircle size={24} /><strong>No conversation yet</strong><span>Start an inquiry for this result row.</span></div>}</div>
+                    <div className="quote-linked-composer"><textarea placeholder={`Message about ${quoteSelectedLine}…`} /><button><Send size={14} />Send</button></div>
+                  </aside>
+                </div>
+              </section></div>}
+
+              {quotePreviewOpen && selectedCase && <div className="quote-preview-backdrop" onMouseDown={() => setQuotePreviewOpen(false)}><section className="quote-preview" role="dialog" aria-modal="true" aria-labelledby="quote-preview-title" onMouseDown={event => event.stopPropagation()}>
+                <button className="quote-preview-close" onClick={() => setQuotePreviewOpen(false)}><X size={15} /></button>
+                <small>Customer preview · Internal details hidden</small><h2 id="quote-preview-title">Official Klook Quote</h2><p className="quote-preview-subtitle">{selectedCase.destination} Custom Tour · Prepared by Klook Travel Planner</p>
+                <div className="quote-preview-price"><strong>{quoteCurrency} {quoteAmount || "—"}</strong><span>{quoteBasis === "TOTAL" ? "Total price" : "Price per person"} · {selectedCase.travelers} travelers</span><b>Valid until {quoteValidUntil || "—"}</b></div>
+                <div className="quote-preview-content"><article><span>Itinerary</span><p>{quoteItinerary}</p></article><article><span>Hotel</span><p>{quoteHotel}</p></article><article><span>Includes</span><p>{quoteInclusions}</p></article><article><span>Excludes</span><p>{quoteExclusions}</p></article><article><span>Service terms</span><p>{quoteTerms}</p></article>{quoteAttachments.length > 0 && <article><span>Attachments</span><p>{quoteAttachments.join(" · ")}</p></article>}</div>
+                <div className="quote-preview-actions"><button onClick={() => setQuotePreviewOpen(false)}>Back to edit</button><button className="primary" disabled={sendingSummary || !canCommunicate || !quoteAmount.trim() || !quoteValidUntil || !quoteItinerary.trim() || !quoteTerms.trim()} onClick={() => void sendOfficialQuote()}><Send size={14} />{sendingSummary ? "Sending…" : "Send official quote"}</button></div>
+              </section></div>}
+
               {supplierChatId && suppliers.find(item => item.id === supplierChatId) ? <SupplierDirectConversation supplier={suppliers.find(item => item.id === supplierChatId)!} tourCase={selectedCase} inquiries={supplierInquiries[supplierChatId] ?? []} canSend={canCommunicate} onClose={() => setSupplierChatId("")} /> : <>
               <div className="conversation-header">
                 <div>
-                  <strong>{locale === "zh-TW" ? "案件對話" : "Case conversation"}</strong>
-                  <span>{locale === "zh-TW" ? "公開與內部訊息依時間排列" : "Customer and internal messages in one timeline"}</span>
+                  <strong>{locale === "zh-TW" ? "遊客對話" : "Customer Conversation"}</strong>
+                  <span>WhatsApp / IM · Customer-visible conversation only</span>
                 </div>
+                <button className={`intake-agent-toggle ${intakeActive && !intakePaused ? "running" : ""}`} onClick={toggleIntakeAgent}>{intakeActive && !intakePaused ? <Pause size={13} /> : <Play size={13} />}{!intakeActive ? "Start Intake Agent" : intakePaused ? "Resume Intake Agent" : "Pause Intake Agent"}</button>
               </div>
 
               <div className="messages">
+                {(intakeActive || Object.keys(intakeAnswers).length > 0) && <section className="intake-progress-card"><header><div><Bot size={15} /><span><strong>Klook Trip Assistant</strong><small>{intakePaused ? "Paused by human agent" : intakeConfirmationStatus === "WAITING" ? "Waiting for customer confirmation" : "Collecting requirements in WhatsApp"}</small></span></div><b>{Object.keys(intakeAnswers).length}/10</b></header><div>{intakeTopics.map(topic => <span key={topic.id} className={intakeAnswers[topic.id] ? "complete" : "missing"}>{intakeAnswers[topic.id] && <CheckCircle2 size={9} />}{topic.label}</span>)}</div>{intakeActive && !intakePaused && <button className="prototype-incoming-reply" onClick={simulateNextCustomerAnswer}>Prototype: receive next WhatsApp reply</button>}</section>}
                 {visibleMessages.map(message => (
-                  <article key={message.id} className={`message ${message.senderId === user?.id ? "mine" : ""} ${message.tab === "INTERNAL_CHAT" ? "internal-message" : ""} ${message.kind === "SUMMARY_TO_CUSTOMER" ? "summary-message" : ""} ${message.kind === "SUMMARY_TO_INTERNAL" ? "internal-summary-message" : ""}`}>
+                  <article key={message.id} className={`message ${message.senderId === user?.id || message.senderName === "Klook Trip Assistant" ? "mine" : ""} ${message.senderName === "Klook Trip Assistant" ? "intake-agent-message" : ""} ${message.tab === "INTERNAL_CHAT" ? "internal-message" : ""} ${message.kind === "SUMMARY_TO_CUSTOMER" ? "summary-message" : ""} ${message.kind === "SUMMARY_TO_INTERNAL" ? "internal-summary-message" : ""}`}>
                     {message.tab === "INTERNAL_CHAT" && message.kind !== "SUMMARY_TO_INTERNAL" && (
                       <div className="internal-message-banner">
                         <span><LockKeyhole size={11} />{locale === "zh-TW" ? "內部訊息 · 遊客不可見" : "INTERNAL · HIDDEN FROM CUSTOMER"}</span>
@@ -654,20 +801,18 @@ export default function App() {
                       ? (locale === "zh-TW" ? "已發送給客戶的行程摘要" : "Trip summary sent to customer")
                       : message.kind === "SUMMARY_TO_INTERNAL"
                         ? (locale === "zh-TW" ? `由 ${message.senderName} 發送至內部通訊` : `Sent to internal chat by ${message.senderName}`)
-                        : message.senderName}</strong>
+                        : message.senderName === "Klook Trip Assistant" ? <><Bot size={11} />Klook Trip Assistant</> : message.senderName}</strong>
                     <p>{message.text}</p>
                     <time>{new Date(message.createdAt).toLocaleTimeString()}</time>
                   </article>
                 ))}
+                {intakeConfirmationStatus !== "NONE" && <section className="trip-confirmation-card"><header><div><small>Klook Trip Requirement Confirmation</small><strong>{selectedCase.destination} Family Custom Tour</strong></div><span className={`confirmation-state ${intakeConfirmationStatus.toLowerCase()}`}>{intakeConfirmationStatus.replaceAll("_", " ")}</span></header><dl>{intakeTopics.map(topic => <div key={topic.id}><dt>{topic.label}</dt><dd>{intakeAnswers[topic.id] || "Not confirmed"}</dd></div>)}</dl><footer>{intakeConfirmationStatus === "WAITING" && <><button onClick={resetIntakeForChanges}>Request changes</button><button className="primary" onClick={() => { setIntakeConfirmationStatus("CONFIRMED"); setIntakeMessages(current => [...current, intakeMessage(selectedCase.customerName, "CUSTOMER", "Confirmed.")]); }}>Prototype: customer confirms</button></>}{intakeConfirmationStatus === "CONFIRMED" && <button className="primary" onClick={() => setIntakeConfirmationStatus("KLOOK_APPROVED")}>Klook review & approve</button>}{intakeConfirmationStatus === "KLOOK_APPROVED" && <button className="primary" onClick={() => setQuoteWorkspaceOpen(true)}><FileText size={13} />Create RFQ</button>}</footer></section>}
               </div>
 
-              <div className="composer">
-                <div className="composer-visibility" role="group" aria-label={locale === "zh-TW" ? "選擇訊息對象" : "Choose message audience"}>
-                  <button className={tab === "CUSTOMER_CHAT" ? "active public" : ""} onClick={() => setTab("CUSTOMER_CHAT")} title="Visible to customer"><Globe2 size={14} />Public</button>
-                  <button className={tab === "INTERNAL_CHAT" ? "active private" : ""} onClick={() => setTab("INTERNAL_CHAT")} title="Only Klook and suppliers can see"><LockKeyhole size={14} />Private</button>
-                </div>
+              <div className="composer customer-only-composer">
+                <div className="customer-only-badge"><Globe2 size={13} /><span><strong>Customer</strong><small>WhatsApp / IM</small></span></div>
                 {!canCommunicate && <div className="claim-required-notice"><LockKeyhole size={13} />Claim this customer to send messages</div>}
-                <textarea value={draft} disabled={!canCommunicate} onChange={e => setDraft(e.target.value)} placeholder={canCommunicate ? (tab === "CUSTOMER_CHAT" ? "Message to the customer…" : "Private note to the supplier…") : "Claim this customer before communicating…"} />
+                <textarea value={draft} disabled={!canCommunicate} onChange={e => setDraft(e.target.value)} placeholder={canCommunicate ? "Message to the customer…" : "Claim this customer before communicating…"} />
                 <select disabled={!canCommunicate} className="quick-question-select" aria-label={locale === "zh-TW" ? "常用問題" : "Quick questions"} value="" onChange={event => event.target.value && setDraft(event.target.value)}>
                   <option value="">{locale === "zh-TW" ? "常用" : "Quick"}</option>
                   {quickQuestions.map((question, index) => <option key={question} value={question}>{index + 1}. {question}</option>)}
