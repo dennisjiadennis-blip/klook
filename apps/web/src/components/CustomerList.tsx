@@ -1,5 +1,5 @@
 import React from "react";
-import { AlertTriangle, ChevronDown, ChevronUp, Sparkles, Users } from "lucide-react";
+import { AlertTriangle, ChevronDown, ChevronUp, LockKeyhole, Sparkles, UnlockKeyhole, Users } from "lucide-react";
 import type { CSSProperties } from "react";
 import type { Supplier, TourCase } from "@klook/shared";
 import type { CustomerPriority } from "../features/rfq/types";
@@ -12,9 +12,14 @@ interface Props {
   priorities: CustomerPriority[];
   analyzing: boolean;
   now: number;
+  commercialLocked: boolean;
+  commercialTargetCaseId: string;
+  currentUserId?: string;
   supplierColor: (id?: string) => string;
   onSelect: (caseId: string) => void;
   onPrioritize: () => void;
+  onClaim: (caseId: string) => void;
+  onRelease: (caseId: string) => void;
   onExitSupervision: () => void;
 }
 
@@ -24,9 +29,9 @@ function waitingTime(startAt: string | undefined, now: number) {
   return [Math.floor(seconds / 3600), Math.floor((seconds % 3600) / 60), seconds % 60].map(value => String(value).padStart(2, "0")).join(":");
 }
 
-export function CustomerList({ cases, suppliers, selectedCaseId, supervisedSupplierId, priorities, analyzing, now, supplierColor, onSelect, onPrioritize, onExitSupervision }: Props) {
+export function CustomerList({ cases, suppliers, selectedCaseId, supervisedSupplierId, priorities, analyzing, now, commercialLocked, commercialTargetCaseId, currentUserId, supplierColor, onSelect, onPrioritize, onClaim, onRelease, onExitSupervision }: Props) {
   const [completedOpen, setCompletedOpen] = React.useState(false);
-  const cardRefs = React.useRef(new Map<string, HTMLButtonElement>());
+  const cardRefs = React.useRef(new Map<string, HTMLElement>());
   const previousPositions = React.useRef(new Map<string, DOMRect>());
   const priorityById = new Map(priorities.map(item => [item.caseId, item]));
   const supervising = suppliers.find(item => item.id === supervisedSupplierId);
@@ -58,14 +63,18 @@ export function CustomerList({ cases, suppliers, selectedCaseId, supervisedSuppl
     const supplier = suppliers.find(value => value.id === item.assignedSupplierId);
     const fresh = !item.assignedSupplierId && item.contactState !== "PUBLIC_POOL";
     const supervised = Boolean(supervisedSupplierId && item.assignedSupplierId === supervisedSupplierId);
-    return <button ref={element => { if (element) cardRefs.current.set(item.id, element); else cardRefs.current.delete(item.id); }} key={item.id} className={`customer-card priority-card ${item.id === selectedCaseId ? "selected" : ""} ${item.assignedSupplierId ? "assigned" : ""} ${fresh ? "new-unassigned" : ""} ${supervised ? "supervised-customer" : ""}`} style={item.assignedSupplierId ? { "--supplier-color": supplierColor(item.assignedSupplierId) } as CSSProperties : undefined} onClick={() => onSelect(item.id)}>
-      <div className="card-row"><strong className="customer-name">{fresh && <i className="new-customer-pulse" />}<span className="customer-name-text">{item.customerName}</span>{fresh && <span className="unassigned-timer">WTG {waitingTime(item.connectedAt ?? item.lastActivity, now)}</span>}</strong>{item.urgent && <AlertTriangle size={14} />}</div>
+    const ownedByCurrentUser = Boolean(item.claimedByUserId && item.claimedByUserId === currentUserId);
+    return <article ref={element => { if (element) cardRefs.current.set(item.id, element); else cardRefs.current.delete(item.id); }} aria-disabled={commercialLocked} key={item.id} className={`customer-card priority-card ${item.id === selectedCaseId ? "selected" : ""} ${item.assignedSupplierId ? "assigned" : ""} ${fresh ? "new-unassigned" : ""} ${supervised ? "supervised-customer" : ""} ${commercialLocked ? "commercial-locked" : ""} ${commercialLocked && item.id === commercialTargetCaseId ? "commercial-target" : ""}`} style={item.assignedSupplierId ? { "--supplier-color": supplierColor(item.assignedSupplierId) } as CSSProperties : undefined} onClick={() => { if (!commercialLocked) onSelect(item.id); }}>
+      <div className="card-row"><strong className="customer-name">{fresh && <i className="new-customer-pulse" />}<span className="customer-name-text">{item.customerName}</span></strong>{item.urgent && <AlertTriangle size={14} />}</div>
       {priority && <div className={`priority-badge ${priority.level.toLowerCase()}`}><Sparkles size={10} />{priority.level === "HIGH" ? "High priority" : priority.level === "MEDIUM" ? "Priority" : "Normal"}<b>{priority.score}</b></div>}
       <div className="customer-facts"><span>{item.destination}</span><span>{item.language}</span><span>{item.channel}</span></div>
-      <div className="preview">{item.lastMessage}</div>
       <div className="priority-reason">{priority?.reasons.slice(0, 2).join(" · ") ?? "Waiting for AI priority"}</div>
+      <div className={`card-claim-control ${item.claimedByUserId ? "claimed" : "unclaimed"}`}>
+        {item.claimedByUserId ? <span><LockKeyhole size={11} /><small>Claimed by</small><b>{item.claimedByUserName}</b></span> : <span><UnlockKeyhole size={11} /><small>Waiting time</small><b>{waitingTime(item.connectedAt ?? item.lastActivity, now)}</b></span>}
+        {ownedByCurrentUser ? <button onClick={event => { event.stopPropagation(); onRelease(item.id); }}>Release</button> : !item.claimedByUserId ? <button className="claim-card-action" onClick={event => { event.stopPropagation(); onClaim(item.id); }}>Claim</button> : <em>Monitor only</em>}
+      </div>
       {supplier && <span className="assigned-supplier"><i />{supplier.name}</span>}
-    </button>;
+    </article>;
   };
 
   return <aside className="panel customers">

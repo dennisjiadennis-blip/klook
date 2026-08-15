@@ -63,6 +63,7 @@ repositories backed by PostgreSQL. See `BACKEND_HANDOFF.md` and
 
 API handoff:
 
+- `docs/KLOOK_CUSTOM_TOUR_WORKSPACE_PRODUCT_SPEC.md` — current end-to-end product rules, interaction specification, security boundaries and acceptance checklist
 - `docs/API_CONTRACT.md` — Chinese interface, permission and event checklist
 - `docs/openapi.yaml` — machine-readable OpenAPI/Swagger contract
 

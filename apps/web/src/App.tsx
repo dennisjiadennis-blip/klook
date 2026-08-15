@@ -1,6 +1,6 @@
-import { useEffect, useMemo, useState, type CSSProperties } from "react";
+import { Fragment, useEffect, useMemo, useRef, useState, type CSSProperties, type PointerEvent as ReactPointerEvent } from "react";
 import { io } from "socket.io-client";
-import { AlertCircle, AlertTriangle, Bot, CheckCircle2, ChevronDown, ChevronUp, Eye, FileText, Globe2, LockKeyhole, MessageCircle, Paperclip, Pause, Play, Send, Sparkles, StickyNote, UnlockKeyhole, Users, X } from "lucide-react";
+import { AlertCircle, AlertTriangle, ArrowLeft, Bot, CheckCircle2, ChevronDown, ChevronUp, Eye, FileText, Globe2, LockKeyhole, MessageCircle, Paperclip, Pause, Play, Send, Sparkles, StickyNote, UnlockKeyhole, Users, X } from "lucide-react";
 import type { AISummary, ConversationTab, Locale, Message, Supplier, TourCase, User } from "@klook/shared";
 import { api } from "./lib/api";
 import { t } from "./lib/i18n";
@@ -18,7 +18,7 @@ const intakeTopics = [
   { id: "dates", label: "Dates", question: "What dates do you plan to travel, and how many days will the trip be?", answer: "August 20 to 25, for 6 days" },
   { id: "departure", label: "Departure & pickup", question: "Where will you arrive from, and where should the first pickup be arranged?", answer: "We arrive at Haneda Airport and would like airport pickup" },
   { id: "travelers", label: "Travelers", question: "How many adults and children are traveling? Please include the children’s ages.", answer: "2 adults and 2 children, aged 6 and 10" },
-  { id: "budget", label: "Budget", question: "What is your approximate total or per-person budget, and which currency should we use?", answer: "Around JPY 180,000 total" },
+  { id: "budget", label: "Total trip budget", question: "What is the total budget for the entire group, including all adults and children, and which currency should we use? If you only know the per-person budget, please give separate adult and child amounts and tell us which services should be included.", answer: "JPY 180,000 total for 2 adults and 2 children, including private transport and activities" },
   { id: "style", label: "Travel style", question: "What travel style and pace would feel most comfortable for your group?", answer: "A relaxed family trip without rushing" },
   { id: "hotel", label: "Hotel", question: "What type of hotel, room arrangement or location would you prefer?", answer: "A family-friendly four-star hotel with one family room" },
   { id: "transport", label: "Transport", question: "Would you prefer a private vehicle, public transport, or a combination of both?", answer: "Private vehicle for the main sightseeing days" },
@@ -58,6 +58,7 @@ function summaryToText(summary: AISummary, locale: Locale) {
 }
 
 export default function App() {
+  const customerMessagesRef = useRef<HTMLDivElement>(null);
   const [locale, setLocale] = useState<Locale>("en");
   const [user, setUser] = useState<User | null>(null);
   const [suppliers, setSuppliers] = useState<Supplier[]>([]);
@@ -95,23 +96,37 @@ export default function App() {
   const [quoteHotel, setQuoteHotel] = useState("");
   const [quoteCurrency, setQuoteCurrency] = useState("JPY");
   const [quoteAmount, setQuoteAmount] = useState("");
+  const [supplierBasePrices, setSupplierBasePrices] = useState<Record<string, string>>({});
+  const [supplierPriceConfirmations, setSupplierPriceConfirmations] = useState<Record<string, boolean>>({});
+  const [klookPriceConfirmed, setKlookPriceConfirmed] = useState(false);
+  const [commercialPriceSettled, setCommercialPriceSettled] = useState(false);
+  const [commercialSettledSupplierId, setCommercialSettledSupplierId] = useState("");
+  const [commissionRates, setCommissionRates] = useState<Record<string, number>>({});
+  const [, setCommercialArchive] = useState<Array<{ caseId: string; supplierId: string; currency: string; supplierBasePrice: string; customerPrice: string; confirmedAt: string }>>([]);
   const [quoteBasis, setQuoteBasis] = useState<"TOTAL" | "PER_PERSON">("TOTAL");
   const [quoteValidUntil, setQuoteValidUntil] = useState("");
   const [quoteInclusions, setQuoteInclusions] = useState("Private transport, itinerary planning and local support");
   const [quoteExclusions, setQuoteExclusions] = useState("Flights, personal expenses and services not listed above");
   const [quoteTerms, setQuoteTerms] = useState("Subject to availability. Final booking is confirmed after payment and written confirmation from Klook.");
   const [quoteAttachments, setQuoteAttachments] = useState<string[]>([]);
-  const [quoteWorkspaceOpen, setQuoteWorkspaceOpen] = useState(false);
+  const [quoteWorkspaceOpen, setQuoteWorkspaceOpen] = useState(true);
+  const [worksheetHeight, setWorksheetHeight] = useState<number | null>(null);
   const [quoteSelectedLine, setQuoteSelectedLine] = useState("vehicle");
   const [quotePreviewOpen, setQuotePreviewOpen] = useState(false);
   const [tripWorkflowStage, setTripWorkflowStage] = useState<"TRIP_PLAN" | "RFQ_COLLABORATION" | "KLOOK_FINAL_REVIEW" | "WAITING_CUSTOMER" | "CUSTOMER_CONFIRMED" | "ASSIGNED">("TRIP_PLAN");
   const [tripTitle, setTripTitle] = useState("Tokyo Family Discovery");
   const [tripIntroduction, setTripIntroduction] = useState("A relaxed private family journey designed around meaningful local experiences, comfortable pacing and seamless Klook support.");
+  const [planDestinationDates, setPlanDestinationDates] = useState("");
+  const [planTravelersPace, setPlanTravelersPace] = useState("");
+  const [planBudget, setPlanBudget] = useState("");
+  const [budgetVisibleToSuppliers, setBudgetVisibleToSuppliers] = useState(false);
+  const [planLanguageRequirements, setPlanLanguageRequirements] = useState("Language service requirements to be confirmed");
   const [supplierVehicleResult, setSupplierVehicleResult] = useState("");
   const [supplierVehicleCost, setSupplierVehicleCost] = useState("");
   const [supplierGuideResult, setSupplierGuideResult] = useState("");
   const [supplierGuideCost, setSupplierGuideCost] = useState("");
   const [tripEditLog, setTripEditLog] = useState<Array<{id: string; actor: string; role: string; action: string; createdAt: string}>>([]);
+  const [workspaceConversationTarget, setWorkspaceConversationTarget] = useState("customer");
   const [assignmentConfirm, setAssignmentConfirm] = useState<{ supplierId: string; action: "ASSIGN" | "UNASSIGN" | "BLOCKED" } | null>(null);
   const [assignmentBusy, setAssignmentBusy] = useState(false);
   const [listClock, setListClock] = useState(Date.now());
@@ -120,25 +135,33 @@ export default function App() {
   const [supplierMatches, setSupplierMatches] = useState<SupplierMatch[]>([]);
   const [supplierMatching, setSupplierMatching] = useState(false);
   const [supplierChatId, setSupplierChatId] = useState("");
+  const [pricingComparisonSupplierId, setPricingComparisonSupplierIdState] = useState("");
+  const [lastSupplierContext, setLastSupplierContext] = useState<{ supplierId: string; caseId: string } | null>(null);
+  const [pendingSupplierId, setPendingSupplierId] = useState("");
+  const [monitoringChannel, setMonitoringChannel] = useState<"THREE_WAY" | "CUSTOMER" | "SUPPLIER">("THREE_WAY");
+  const [joinedMonitoringTalk, setJoinedMonitoringTalk] = useState(false);
   const [readSupplierIds, setReadSupplierIds] = useState<string[]>([]);
   const [inquirySelectionMode, setInquirySelectionMode] = useState(false);
   const [supplierInquiries, setSupplierInquiries] = useState<Record<string, Array<{ id: string; text: string }>>>({});
   const [assignmentRecords, setAssignmentRecords] = useState<Array<{ supplierId: string; caseId: string; customerName: string; assignedAt: string; inquiryText: string }>>([]);
-  const quickQuestions = locale === "zh-TW" ? [
-    "您好，我是 Klook 的人工客服人員，請問有什麼可以幫到您？",
-    "請問您想去哪些目的地？預計什麼日期出發、旅行幾天？",
-    "請問共有幾位旅客？是否有兒童、長者或行動需求需要安排？",
-    "請問這次旅行的總預算或每人預算是多少？希望包含哪些項目？",
-    "有哪些必去景點或興趣偏好？偏好包車或大眾交通，是否有酒店接送或飲食需求？",
-    "稍後我們會安排當地旅遊服務機構的服務人員加入對話，您可以直接向他們諮詢任何問題。作為 Klook 官方客服，我也會隨時在線並可介入協助，請您稍候。"
-  ] : [
-    "Hello, I’m a Klook customer service agent. How may I assist you today?",
-    "Which destinations would you like to visit, when do you plan to depart, and how many days will you travel?",
-    "How many travelers are joining, and are there any children, seniors, or mobility needs?",
-    "What is your total or per-person budget, and what would you like it to include?",
-    "What are your must-visit places or interests, and do you prefer private transport or public transport? Are there any hotel pickup or dietary requirements?",
-    "We will shortly connect you with a local travel service specialist, and you may ask them any questions directly. As your official Klook customer service agent, I will remain available and can step in whenever needed. Please hold on for a moment."
-  ];
+  const planUi = locale === "zh-TW" ? {
+    kicker: "第 1 步 · 旅行計劃", title: "編輯旅行計劃", close: "關閉編輯器",
+    item: "方案項目", information: "目前內容", action: "操作", ask: "詢問遊客",
+    destination: "目的地與日期", travelers: "旅客與行程節奏", budget: "整團旅行總預算", hotel: "酒店需求",
+    itinerary: "每日行程", special: "特殊需求", language: "語言與溝通需求",
+    hint: "點擊「詢問遊客」，系統會把對應問題準備到下方聊天輸入框。", preview: "預覽遊客 PDF"
+  } : {
+    kicker: "Step 1 · Travel plan", title: "Edit Travel Plan", close: "Close editor",
+    item: "Plan item", information: "Current information", action: "Action", ask: "Ask customer",
+    destination: "Destination & dates", travelers: "Travelers & pace", budget: "Total trip budget", hotel: "Hotel",
+    itinerary: "Daily itinerary", special: "Special requirements", language: "Language & communication",
+    hint: "Click “Ask customer” to prepare the exact question in the chat box below.", preview: "Preview customer PDF"
+  };
+  const workspaceDocumentStep = ["KLOOK_FINAL_REVIEW", "WAITING_CUSTOMER", "CUSTOMER_CONFIRMED", "ASSIGNED"].includes(tripWorkflowStage)
+    ? 3
+    : supplierChatId
+      ? 2
+      : 1;
 
   useEffect(() => {
     api.bootstrap().then(data => {
@@ -183,16 +206,21 @@ export default function App() {
     validUntil.setDate(validUntil.getDate() + 7);
     setQuoteValidUntil(validUntil.toISOString().slice(0, 10));
     setQuoteAttachments([]);
-    setQuoteWorkspaceOpen(false);
     setQuotePreviewOpen(false);
     setTripWorkflowStage("TRIP_PLAN");
     setTripTitle(`${selectedCase.destination} Custom Journey`);
     setTripIntroduction("A thoughtfully designed private journey with comfortable pacing, local expertise and seamless Klook support.");
+    setPlanDestinationDates(`${selectedCase.destination} · ${selectedCase.travelDate}`);
+    setPlanTravelersPace(`${selectedCase.travelers} travelers · ${summary?.interests.join(" · ") || "Pace not confirmed"}`);
+    setPlanBudget(selectedCase.budget || summary?.budget || "Budget not confirmed");
+    setBudgetVisibleToSuppliers(false);
+    setPlanLanguageRequirements(summary?.language ? `${summary.language}-speaking service throughout the trip` : "Language service requirements to be confirmed");
     setSupplierVehicleResult("");
     setSupplierVehicleCost("");
     setSupplierGuideResult("");
     setSupplierGuideCost("");
     setTripEditLog([]);
+    setWorkspaceConversationTarget("customer");
   }, [selectedCaseId, summary?.updatedAt]);
 
   useEffect(() => {
@@ -230,6 +258,25 @@ export default function App() {
   const selectedCase = cases.find(item => item.id === selectedCaseId);
   const canCommunicate = Boolean(selectedCase && user && selectedCase.claimedByUserId === user.id);
   const activeSupplierChat = suppliers.find(item => item.id === supplierChatId);
+  const activePricingSupplierId = pricingComparisonSupplierId || supplierChatId || pendingSupplierId;
+  const supplierBasePrice = supplierBasePrices[activePricingSupplierId] ?? "";
+  const supplierPriceConfirmed = Boolean(supplierPriceConfirmations[activePricingSupplierId]);
+  const activeCommissionKey = `${activePricingSupplierId}:${selectedCaseId}`;
+  const activeCommissionRate = commissionRates[activeCommissionKey] ?? 20;
+  const commercialPriceLocked = workspaceDocumentStep === 2 && !pendingSupplierId && !commercialPriceSettled;
+
+  useEffect(() => {
+    if (!activePricingSupplierId || commercialPriceSettled) return;
+    const base = Number(supplierBasePrice.replaceAll(",", ""));
+    if (!Number.isFinite(base) || base <= 0) {
+      setQuoteAmount("");
+      setKlookPriceConfirmed(false);
+      return;
+    }
+    setQuoteAmount(String(Math.round(base * (1 + activeCommissionRate / 100))));
+    setKlookPriceConfirmed(false);
+  }, [activePricingSupplierId, supplierBasePrice, activeCommissionRate, commercialPriceSettled]);
+
   const supervisingSupplier = suppliers.find(item => item.id === supervisedSupplierId);
   const supervisedCaseCount = cases.filter(item => item.assignedSupplierId === supervisedSupplierId).length;
   useEffect(() => {
@@ -237,15 +284,29 @@ export default function App() {
     setBindingOrderNumber(false);
     setOrderNumberDraft(selectedCase?.orderNumber ?? "");
     setSupplierMatches([]);
-    setSupplierChatId("");
     setInquirySelectionMode(false);
     setIntakeActive(false);
     setIntakePaused(false);
     setIntakeAnswers({});
     setIntakeMessages([]);
     setIntakeConfirmationStatus("NONE");
+    setCommercialPriceSettled(false);
+    setCommercialSettledSupplierId("");
+    setSupplierBasePrices({});
+    setSupplierPriceConfirmations({});
+    setKlookPriceConfirmed(false);
   }, [selectedCaseId]);
-  const visibleMessages = [...messages, ...intakeMessages].sort((a, b) => new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime());
+  const visibleMessages = [...messages, ...intakeMessages]
+    .filter(message => message.tab === "CUSTOMER_CHAT" && message.kind !== "SUMMARY_TO_INTERNAL")
+    .sort((a, b) => new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime());
+  useEffect(() => {
+    if (supplierChatId) return;
+    const frame = window.requestAnimationFrame(() => {
+      const container = customerMessagesRef.current;
+      if (container) container.scrollTop = container.scrollHeight;
+    });
+    return () => window.cancelAnimationFrame(frame);
+  }, [selectedCaseId, supplierChatId, visibleMessages.length, intakeConfirmationStatus]);
   const sortedCases = useMemo(() => {
     const copy = [...cases];
     copy.sort((a, b) => {
@@ -271,6 +332,7 @@ export default function App() {
     if (!selectedCase || intakeActive) return;
     setIntakeActive(true);
     setIntakePaused(false);
+    setQuoteWorkspaceOpen(true);
     setIntakeConfirmationStatus("NONE");
     setIntakeMessages(current => [...current, intakeMessage("Klook Trip Assistant", "KLOOK_AGENT", "I’ll help confirm your travel requirements one step at a time. You can reply naturally in text. Let’s begin: " + intakeTopics[0].question)]);
   }
@@ -286,6 +348,19 @@ export default function App() {
     if (!currentTopic) return;
     const nextAnswers = { ...intakeAnswers, [currentTopic.id]: currentTopic.answer };
     setIntakeAnswers(nextAnswers);
+    if (currentTopic.id === "destination" || currentTopic.id === "dates" || currentTopic.id === "departure") {
+      setPlanDestinationDates([nextAnswers.destination, nextAnswers.dates, nextAnswers.departure].filter(Boolean).join(" · "));
+    } else if (currentTopic.id === "travelers" || currentTopic.id === "style") {
+      setPlanTravelersPace([nextAnswers.travelers, nextAnswers.style].filter(Boolean).join(" · "));
+    } else if (currentTopic.id === "budget") {
+      setPlanBudget(currentTopic.answer);
+    } else if (currentTopic.id === "hotel") {
+      setQuoteHotel(currentTopic.answer);
+    } else if (currentTopic.id === "transport" || currentTopic.id === "services") {
+      setQuoteItinerary(current => [current, currentTopic.answer].filter(Boolean).join("\n"));
+    } else if (currentTopic.id === "special") {
+      setQuoteInclusions(currentTopic.answer);
+    }
     const nextTopic = intakeTopics.find(topic => !nextAnswers[topic.id]);
     const customerReply = intakeMessage(selectedCase?.customerName ?? "Customer", "CUSTOMER", currentTopic.answer);
     if (nextTopic) {
@@ -426,13 +501,78 @@ export default function App() {
     }
   }
 
+  async function sendTravelPlanPdf() {
+    if (!selectedCase || sendingSummary || !quoteItinerary.trim()) return;
+    if (!canCommunicate) {
+      setCaseError("Claim this customer before sending the travel plan PDF.");
+      return;
+    }
+    setSendingSummary(true);
+    try {
+      const fileName = `Klook_${selectedCase.destination.replaceAll(" ", "_")}_Travel_Plan_V1.pdf`;
+      await api.sendSummaryToCustomer(selectedCase.id, ["[TRAVEL_PLAN_PDF]", `filename=${fileName}`, `title=${tripTitle}`, "layout=MOBILE_SINGLE_COLUMN", "customerSafe=true"].join("\n"));
+      setQuotePreviewOpen(false);
+      setIntakeConfirmationStatus("WAITING");
+      recordTripEdit(user?.name ?? "Klook Agent", "KLOOK", "Sent mobile Travel Plan PDF Version 1 to the customer in WhatsApp");
+      setSummarySendFeedback(locale === "zh-TW" ? "旅遊方案 PDF 已發送給遊客 · 等待確認" : "Travel Plan PDF sent · Waiting for customer confirmation");
+      window.setTimeout(() => setSummarySendFeedback(""), 4200);
+    } catch {
+      setSummarySendFeedback(locale === "zh-TW" ? "旅遊方案 PDF 發送失敗" : "Travel Plan PDF could not be sent");
+    } finally {
+      setSendingSummary(false);
+    }
+  }
+
   function recordTripEdit(actor: string, role: string, action: string) {
     setTripEditLog(current => [{ id: crypto.randomUUID(), actor, role, action, createdAt: new Date().toISOString() }, ...current]);
   }
 
   function generateStructuredRfq() {
     setTripWorkflowStage("RFQ_COLLABORATION");
-    recordTripEdit(user?.name ?? "Klook Agent", "KLOOK", "Generated RFQ Version 1 from the approved customer requirements");
+    setCommercialPriceSettled(false);
+    setKlookPriceConfirmed(false);
+    recordTripEdit(user?.name ?? "Klook Agent", "KLOOK", `Generated RFQ Version 1 · Customer budget ${budgetVisibleToSuppliers ? "shared with suppliers" : "kept Klook-only"}`);
+  }
+
+  function preparePlanQuestion(question: string) {
+    setDraft(question);
+    setWorkspaceConversationTarget("customer");
+  }
+
+  function startWorksheetResize(event: ReactPointerEvent<HTMLDivElement>) {
+    event.preventDefault();
+    const center = event.currentTarget.parentElement;
+    if (!center) return;
+    const top = center.getBoundingClientRect().top;
+    const maxHeight = Math.max(260, center.clientHeight - 190);
+    const move = (pointerEvent: PointerEvent) => setWorksheetHeight(Math.min(maxHeight, Math.max(220, pointerEvent.clientY - top)));
+    const stop = () => {
+      window.removeEventListener("pointermove", move);
+      window.removeEventListener("pointerup", stop);
+      document.body.classList.remove("resizing-workspace");
+    };
+    document.body.classList.add("resizing-workspace");
+    window.addEventListener("pointermove", move);
+    window.addEventListener("pointerup", stop, { once: true });
+  }
+
+  function completeCommercialPrice() {
+    if (selectedCase && activePricingSupplierId && supplierBasePrice && quoteAmount) {
+      setCommercialArchive(current => [...current, { caseId: selectedCase.id, supplierId: activePricingSupplierId, currency: quoteCurrency, supplierBasePrice, customerPrice: quoteAmount, confirmedAt: new Date().toISOString() }]);
+    }
+    setCommercialSettledSupplierId(activePricingSupplierId);
+    setCommercialPriceSettled(true);
+    setSupplierBasePrices({});
+    setSupplierPriceConfirmations({});
+    recordTripEdit(user?.name ?? "Klook Agent", "KLOOK", "Locked the single customer price; supplier base price removed from all operational views");
+  }
+
+  function updateCommissionRate(supplierId: string, rate: number) {
+    const key = `${supplierId}:${selectedCaseId}`;
+    setCommissionRates(current => ({ ...current, [key]: rate }));
+    const base = Number((supplierBasePrices[supplierId] ?? "").replaceAll(",", ""));
+    if (Number.isFinite(base) && base > 0) setQuoteAmount(String(Math.round(base * (1 + rate / 100))));
+    setKlookPriceConfirmed(false);
   }
 
   function simulateSupplierCollaboration() {
@@ -475,6 +615,16 @@ export default function App() {
   async function releaseCase() {
     if (!selectedCase) return;
     try { replaceCase(await api.release(selectedCase.id)); setCaseError(""); }
+    catch { setCaseError("Only the current owner or a supervisor can release this case."); }
+  }
+
+  async function claimCaseFromCard(caseId: string) {
+    try { replaceCase(await api.claim(caseId)); setCaseError(""); }
+    catch { setCaseError("This case has already been claimed by another agent."); }
+  }
+
+  async function releaseCaseFromCard(caseId: string) {
+    try { replaceCase(await api.release(caseId)); setCaseError(""); }
     catch { setCaseError("Only the current owner or a supervisor can release this case."); }
   }
 
@@ -523,7 +673,8 @@ export default function App() {
     setCases(current => current.map(item => item.id === updated.id ? updated : item));
     setInquirySelectionMode(false);
     setSupervisedSupplierId(supplierId);
-    openSupplierChat(supplierId);
+    enterAnchoredSupplierChat(supplierId);
+    setMonitoringChannel("THREE_WAY");
     const latestInquiry = [...(supplierInquiries[supplierId] ?? [])].reverse().find(inquiry => inquiry.text.includes(`Customer: ${selectedCase.customerName}`));
     setAssignmentRecords(current => [...current, { supplierId, caseId: selectedCase.id, customerName: selectedCase.customerName, assignedAt: new Date().toISOString(), inquiryText: latestInquiry?.text ?? "Assigned after direct supplier chat · No inquiry sent" }]);
     if (previousSupplierId !== supplierId) {
@@ -537,6 +688,14 @@ export default function App() {
 
   function requestAssignment(supplierId: string) {
     if (!selectedCase) return;
+    if (selectedCase.assignedSupplierId !== supplierId && commercialSettledSupplierId !== supplierId) {
+      setCaseError("This supplier can only be assigned after both the supplier and Klook confirm the price.");
+      return;
+    }
+    if (!["WAITING_CUSTOMER", "CUSTOMER_CONFIRMED", "ASSIGNED"].includes(tripWorkflowStage) && selectedCase.assignedSupplierId !== supplierId) {
+      setCaseError("Generate and send the final Itinerary PDF to the customer before assignment.");
+      return;
+    }
     if (!canCommunicate) {
       setCaseError("Only the Klook employee who claimed this customer can change the assignment.");
       return;
@@ -587,14 +746,51 @@ export default function App() {
       return;
     }
     setSupervisedSupplierId(supplierId);
+    setMonitoringChannel("THREE_WAY");
+    setJoinedMonitoringTalk(false);
     const firstAssignedCase = sortedCases.find(item => item.assignedSupplierId === supplierId)
       ?? cases.find(item => item.assignedSupplierId === supplierId);
     if (firstAssignedCase) setSelectedCaseId(firstAssignedCase.id);
   }
 
   function openSupplierChat(supplierId: string) {
+    setPendingSupplierId(supplierId);
+    setSupplierChatId("");
+    setWorkspaceConversationTarget("customer");
+  }
+
+  function enterAnchoredSupplierChat(supplierId: string) {
+    setPendingSupplierId("");
     setSupplierChatId(supplierId);
+    setLastSupplierContext({ supplierId, caseId: selectedCaseId });
+    setPricingComparisonSupplierId(supplierId);
+    setWorkspaceConversationTarget(supplierId);
     setReadSupplierIds(current => current.includes(supplierId) ? current : [...current, supplierId]);
+  }
+
+  function setPricingComparisonSupplierId(supplierId: string) {
+    const container = document.querySelector<HTMLElement>(".compact-commercial-line");
+    const oldCells = container ? [...container.querySelectorAll<HTMLElement>(".compact-price-cell")] : [];
+    const containerRect = container?.getBoundingClientRect();
+    const outgoing = container && containerRect ? oldCells.map(cell => {
+      const rect = cell.getBoundingClientRect();
+      const clone = cell.cloneNode(true) as HTMLElement;
+      Object.assign(clone.style, { position: "absolute", zIndex: "12", left: `${rect.left - containerRect.left}px`, top: `${rect.top - containerRect.top}px`, width: `${rect.width}px`, height: `${rect.height}px`, margin: "0", pointerEvents: "none" });
+      clone.classList.add("outgoing-price-column");
+      container.appendChild(clone);
+      return clone;
+    }) : [];
+    setPricingComparisonSupplierIdState(supplierId);
+    window.requestAnimationFrame(() => window.requestAnimationFrame(() => {
+      document.querySelectorAll<HTMLElement>(".compact-commercial-line .compact-price-cell:not(.outgoing-price-column)").forEach(element => element.animate([
+        { transform: "translateY(115%)", opacity: .25 },
+        { transform: "translateY(0)", opacity: 1 }
+      ], { duration: 520, easing: "cubic-bezier(.22,.8,.24,1)", fill: "both" }));
+      outgoing.forEach(element => {
+        const animation = element.animate([{ transform: "translateY(0)", opacity: 1 }, { transform: "translateY(-115%)", opacity: .15 }], { duration: 520, easing: "cubic-bezier(.22,.8,.24,1)", fill: "forwards" });
+        animation.finished.finally(() => element.remove());
+      });
+    }));
   }
 
   async function saveSummary() {
@@ -645,8 +841,8 @@ export default function App() {
   }
 
   function sendSupplierInquiry(supplierId: string) {
-    if (!selectedCase || !summary) {
-      setCaseError("Generate the AI Summary before sending a supplier inquiry.");
+    if (!selectedCase) {
+      setCaseError("Select a customer travel plan before sending a supplier inquiry.");
       return;
     }
     if (!canCommunicate) {
@@ -654,9 +850,21 @@ export default function App() {
       return;
     }
     const id = `INQ-${new Date().toISOString().slice(0, 10).replaceAll("-", "")}-${String(Date.now()).slice(-3)}`;
-    const text = `${id}\nCustomer: ${selectedCase.customerName}\n\n${summary.manualSummary ?? summaryToText(summary, locale)}`;
+    const internalSummary = summary
+      ? summary.manualSummary ?? summaryToText(summary, locale)
+      : [`Destination and dates: ${planDestinationDates}`, `Travelers and pace: ${planTravelersPace}`, `Hotel: ${quoteHotel}`, `Itinerary: ${quoteItinerary}`, `Requirements: ${quoteInclusions}`, `Language: ${planLanguageRequirements}`].join("\n");
+    const supplierSafeRequirements = internalSummary
+      .split("\n")
+      .filter(line => !/(budget|預算|预算|customer price|supplier price|底價|底价|佣金|commission)/i.test(line))
+      .join("\n")
+      .trim();
+    const supplierName = suppliers.find(item => item.id === supplierId)?.name ?? "Supplier";
+    const budgetDisclosure = budgetVisibleToSuppliers
+      ? `\nCustomer budget shared by Klook for this inquiry: ${planBudget || "Not specified"}`
+      : "\nCustomer budget withheld by Klook.";
+    const text = `${id}\nCustomer: ${selectedCase.customerName}\n\nHi ${supplierName}, please quote for the shared RFQ below.\n\n${supplierSafeRequirements}${budgetDisclosure}\n\n[PRIVATE RFQ] Every other supplier's pricing is withheld.`;
     setSupplierInquiries(current => ({ ...current, [supplierId]: [...(current[supplierId] ?? []), { id, text }] }));
-    openSupplierChat(supplierId);
+    enterAnchoredSupplierChat(supplierId);
     setCaseError("");
   }
 
@@ -692,11 +900,12 @@ export default function App() {
       </header>
 
       <section className="workspace">
-        <CustomerList cases={cases} suppliers={suppliers} selectedCaseId={selectedCaseId} supervisedSupplierId={supervisedSupplierId} priorities={priorities} analyzing={priorityAnalyzing} now={listClock} supplierColor={supplierColor} onSelect={setSelectedCaseId} onPrioritize={() => void prioritizeCustomers()} onExitSupervision={() => setSupervisedSupplierId("")} />
+        <CustomerList cases={cases} suppliers={suppliers} selectedCaseId={supplierChatId || pendingSupplierId ? "" : selectedCaseId} supervisedSupplierId={supervisedSupplierId} priorities={priorities} analyzing={priorityAnalyzing} now={listClock} commercialLocked={commercialPriceLocked} commercialTargetCaseId={selectedCaseId} currentUserId={user?.id} supplierColor={supplierColor} onSelect={caseId => { if (!pendingSupplierId && caseId !== selectedCaseId) setLastSupplierContext(null); setSelectedCaseId(caseId); if (pendingSupplierId) { enterAnchoredSupplierChat(pendingSupplierId); } else { setSupplierChatId(""); setWorkspaceConversationTarget("customer"); } }} onPrioritize={() => void prioritizeCustomers()} onClaim={caseId => void claimCaseFromCard(caseId)} onRelease={caseId => void releaseCaseFromCard(caseId)} onExitSupervision={() => { setSupervisedSupplierId(""); setMonitoringChannel("THREE_WAY"); }} />
 
-        <section className="panel center">
+        <section className={`panel center ${quoteWorkspaceOpen ? "plan-editing" : ""} ${selectedCase && !canCommunicate ? "claim-readonly" : ""}`}>
           {selectedCase ? (
             <>
+              {pendingSupplierId && <div className="rfq-anchor-picker"><div><MessageCircle size={28} /><strong>Which customer RFQ do you want to discuss?</strong><span>Select a customer card on the left. The RFQ will open above before supplier chat begins.</span><b>Supplier · {suppliers.find(item => item.id === pendingSupplierId)?.name}</b><button onClick={() => setPendingSupplierId("")}>Cancel</button></div></div>}
               <div className="case-header">
                 <div>
                   <div className="case-title-line">
@@ -758,9 +967,6 @@ export default function App() {
                       : !caseDetailsCollapsed && <><span className="quote-draft-status">Draft · Version 1</span><span>Internal editing · customer sees only the sent version</span></>}
                   </div>
                   <div className="summary-actions">
-                    <button className={`generate-summary ${pendingSummaryMessages > 0 ? "has-updates" : ""}`} onClick={generateAiSummary} disabled={aiAnalyzing}>
-                      <Sparkles size={14} />{locale === "zh-TW" ? "AI 更新" : "Update from AI"}
-                    </button>
                     {!caseDetailsCollapsed && <>
                       <button className="send-summary-button" onClick={() => setQuoteWorkspaceOpen(true)}><FileText size={14} />Open quote workspace</button>
                     </>}
@@ -778,16 +984,18 @@ export default function App() {
                 </div>
               </section>}
 
-              {quoteWorkspaceOpen && selectedCase && <div className="quote-workspace-backdrop"><section className="quote-workspace-page" role="dialog" aria-modal="true" aria-labelledby="quote-workspace-title">
+              {quoteWorkspaceOpen && selectedCase && <div className="quote-workspace-backdrop legacy-quote-overlay"><section className={`quote-workspace-page stage-${tripWorkflowStage.toLowerCase()}`} role="dialog" aria-modal="true" aria-labelledby="quote-workspace-title">
                 <header className="quote-workspace-header"><div><span className="quote-workspace-kicker">Klook Custom Tour · Trip production workspace</span><h2 id="quote-workspace-title">Trip plan, RFQ & Final Itinerary</h2><p>{selectedCase.customerName} · {selectedCase.destination} · {selectedCase.travelDate} · {selectedCase.travelers} travelers</p></div><div className="quote-workspace-header-actions"><span className={`quote-draft-status stage-${tripWorkflowStage.toLowerCase()}`}>{tripWorkflowStage.replaceAll("_", " ")} · V1</span>{tripWorkflowStage !== "TRIP_PLAN" && <button onClick={() => setQuotePreviewOpen(true)}><Eye size={14} />Customer preview</button>}<button className="quote-workspace-close" onClick={() => setQuoteWorkspaceOpen(false)}><X size={17} /></button></div></header>
                 <div className="trip-workflow-steps">{[
                   ["TRIP_PLAN", "1", "Trip plan"], ["RFQ_COLLABORATION", "2", "Supplier RFQ"], ["KLOOK_FINAL_REVIEW", "3", "Klook final"], ["WAITING_CUSTOMER", "4", "Customer confirmation"], ["ASSIGNED", "5", "Assigned"]
                 ].map(([stage, number, label]) => { const order = ["TRIP_PLAN", "RFQ_COLLABORATION", "KLOOK_FINAL_REVIEW", "WAITING_CUSTOMER", "CUSTOMER_CONFIRMED", "ASSIGNED"]; const currentIndex = order.indexOf(tripWorkflowStage); const stageIndex = order.indexOf(stage as typeof tripWorkflowStage); const complete = currentIndex > stageIndex || (stage === "WAITING_CUSTOMER" && tripWorkflowStage === "CUSTOMER_CONFIRMED"); return <div key={stage} className={`${tripWorkflowStage === stage || (stage === "WAITING_CUSTOMER" && tripWorkflowStage === "CUSTOMER_CONFIRMED") ? "active" : ""} ${complete ? "complete" : ""}`}><b>{complete ? "✓" : number}</b><span>{label}</span></div>; })}</div>
                 <div className="quote-workspace-legend"><strong>Cell status</strong><span className="legend-empty">No information</span><span className="legend-ai">AI extracted</span><span className="legend-supplier">Supplier response</span><span className="legend-confirmed">Klook confirmed</span><span className="legend-risk">Conflict / expired</span><em>The table structure is permanent. Empty cells stay visible.</em></div>
                 <div className="quote-workspace-body">
+                  <aside className="workspace-customer-rail"><header><strong>Customers</strong><span>Select a case to open its customer-only chat</span></header>{cases.map(item => <button key={item.id} className={`${item.id === selectedCaseId ? "active" : ""}`} onClick={() => { setSelectedCaseId(item.id); setWorkspaceConversationTarget("customer"); }}><div className="rail-card-identity"><span>{item.customerName.slice(0, 1)}</span><strong>{item.customerName}</strong>{item.id === selectedCaseId && <b>Active</b>}</div><dl><div><dt>Case ID</dt><dd>{item.caseNumber}</dd></div><div><dt>Trip</dt><dd>{item.destination} · {item.travelDate}</dd></div><div><dt>Guests</dt><dd>{item.travelers} travelers · {item.channel}</dd></div><div><dt>Handling</dt><dd>{item.claimedByUserName || "Unclaimed"}</dd></div><div><dt>Order</dt><dd>{item.orderNumber || "Not booked"}</dd></div></dl></button>)}</aside>
+                  <div className="trip-production-center">
                   <main className="quote-result-area">
                     <section className="trip-plan-hero"><span>Editable trip concept · Klook owned</span><input aria-label="Trip title" value={tripTitle} onChange={event => setTripTitle(event.target.value)} onBlur={() => recordTripEdit(user?.name ?? "Klook Agent", "KLOOK", "Edited the trip title")} /><textarea aria-label="Trip introduction" value={tripIntroduction} onChange={event => setTripIntroduction(event.target.value)} onBlur={() => recordTripEdit(user?.name ?? "Klook Agent", "KLOOK", "Edited the trip introduction")} /></section>
-                    <div className="quote-result-toolbar"><div><strong>Fixed RFQ result table</strong><span>Supplier collaboration updates structured fields; every change remains auditable</span></div><button className="generate-summary" onClick={generateAiSummary}><Sparkles size={13} />Update from customer chat</button></div>
+                    <div className="quote-result-toolbar"><div><strong>{tripWorkflowStage === "TRIP_PLAN" ? "Editable Travel Plan" : "Supplier RFQ Result"}</strong><span>{tripWorkflowStage === "TRIP_PLAN" ? "Complete the plan together with the customer before any supplier inquiry" : "Supplier collaboration updates structured fields; every change remains auditable"}</span></div><button className="generate-summary" onClick={generateAiSummary}><Sparkles size={13} />Update from customer chat</button></div>
                     <div className="quote-fixed-table" role="table" aria-label="Quotation and inquiry results">
                       <div className="quote-table-row quote-table-head" role="row"><span>Resource</span><span>Customer requirement</span><span>Supplier inquiry result</span><span>Internal cost</span><span>Customer quote</span><span>Status</span></div>
                       <button className={`quote-table-row ${quoteSelectedLine === "hotel" ? "selected" : ""}`} onClick={() => setQuoteSelectedLine("hotel")} role="row"><strong>Hotel</strong><span className="cell-ai">{quoteHotel || ""}</span><span className="cell-empty"></span><span className="cell-empty"></span><span className="cell-empty"></span><span className="status-empty">Not requested</span></button>
@@ -802,34 +1010,52 @@ export default function App() {
                       <div className="trip-workflow-actions">{tripWorkflowStage === "TRIP_PLAN" && <button className="primary" onClick={generateStructuredRfq}>Generate supplier RFQ</button>}{tripWorkflowStage === "RFQ_COLLABORATION" && <><button onClick={simulateSupplierCollaboration}>Prototype: supplier updates</button><button className="primary" disabled={!supplierVehicleResult && !supplierGuideResult} onClick={generateFinalItinerary}>Generate Final Itinerary</button></>}{tripWorkflowStage === "KLOOK_FINAL_REVIEW" && <button className="primary" onClick={() => setQuotePreviewOpen(true)}><Eye size={14} />Review Final Itinerary</button>}{tripWorkflowStage === "WAITING_CUSTOMER" && <><span>Final Itinerary sent · waiting for customer confirmation</span><button className="primary" onClick={confirmFinalItineraryAsCustomer}>Prototype: customer confirms</button></>}{tripWorkflowStage === "CUSTOMER_CONFIRMED" && <><span className="confirmation-ready"><CheckCircle2 size={14} />Customer confirmed · assignment unlocked</span><button className="primary" onClick={() => void assignConfirmedSupplier()}>Assign Supplier S2</button></>}{tripWorkflowStage === "ASSIGNED" && <span className="confirmation-ready"><CheckCircle2 size={14} />Supplier assigned · service delivery under Klook monitoring</span>}</div>
                     </section>
                   </main>
-                  <aside className="quote-linked-chat"><header><div><strong>Linked conversations</strong><span>{quoteSelectedLine === "vehicle" ? "Vehicle & driver" : quoteSelectedLine === "guide" ? "Guide" : quoteSelectedLine === "hotel" ? "Hotel" : quoteSelectedLine === "tickets" ? "Tickets / experiences" : "Other service"}</span></div><span className="internal-channel"><LockKeyhole size={10} />Internal</span></header>
-                    <nav><button className="active">Supplier</button><button>Klook internal</button><button>Customer</button></nav>
-                    <div className="quote-chat-context"><span>Linked result row</span><strong>{quoteSelectedLine === "vehicle" ? "Vehicle & driver" : quoteSelectedLine === "guide" ? "Guide" : quoteSelectedLine === "hotel" ? "Hotel" : quoteSelectedLine === "tickets" ? "Tickets / experiences" : "Other service"}</strong><small>New messages and quotes update this row only.</small></div>
-                    <div className="quote-chat-messages">{quoteSelectedLine === "vehicle" ? <><article><strong>Klook Agent</strong><p>Please quote a private vehicle for 4 guests in Tokyo.</p></article><article className="supplier"><strong>Fuji Local Experiences · S2</strong><p>Alphard is available for 10 hours. Cost is JPY 82,000.</p></article><div className="internal-file-vault"><div><LockKeyhole size={14} /><span><strong>Supplier_S2_vehicle_quote.pdf</strong><small>INTERNAL RFQ FILE · Supplier cost included</small></span></div><button disabled title="Internal RFQ files cannot be sent to customers">Customer sharing blocked</button><p>This file is isolated from Customer Conversation and customer Proposal attachments.</p></div><div className="chat-result-update"><CheckCircle2 size={13} />Result table updated</div></> : quoteSelectedLine === "guide" ? <><article><strong>Klook Agent</strong><p>Can you provide a Mandarin-speaking guide?</p></article><article className="supplier"><strong>Kansai Private Journey · S3</strong><p>Yes, 8 hours at JPY 38,000. Please confirm by tomorrow.</p></article><div className="internal-file-vault empty-vault"><LockKeyhole size={14} /><span><strong>Internal RFQ file vault</strong><small>Files uploaded here can never enter customer chat</small></span></div></> : <div className="quote-chat-empty"><MessageCircle size={24} /><strong>No conversation yet</strong><span>Start an inquiry for this result row.</span></div>}</div>
+                  <aside className="quote-linked-chat"><header><div><strong>{workspaceConversationTarget === "customer" ? selectedCase.customerName : suppliers.find(item => item.id === workspaceConversationTarget)?.name ?? "Supplier"}</strong><span>{workspaceConversationTarget === "customer" ? "WhatsApp · Customer-visible conversation" : `Private supplier RFQ · Linked to ${quoteSelectedLine}`}</span></div><span className={workspaceConversationTarget === "customer" ? "customer-channel" : "internal-channel"}>{workspaceConversationTarget === "customer" ? <><Globe2 size={10} />Customer</> : <><LockKeyhole size={10} />Internal RFQ</>}</span></header>
+                    <div className="quote-chat-context"><span>Conversation focus</span><strong>{workspaceConversationTarget === "customer" ? "Complete the travel plan together" : `Collaborate on ${quoteSelectedLine === "vehicle" ? "Vehicle & driver" : quoteSelectedLine === "guide" ? "Guide" : quoteSelectedLine}`}</strong><small>The editable document above remains the single source of truth.</small></div>
+                    <div className="quote-chat-messages">{workspaceConversationTarget === "customer" ? <><article><strong>{selectedCase.customerName}</strong><p>We want a relaxed private trip with enough time for the children.</p></article><article className="supplier"><strong>Klook Travel Planner</strong><p>I am updating the travel plan above as we speak. I will send you the mobile PDF for confirmation.</p></article></> : <><article><strong>Klook Agent</strong><p>Please review the approved travel plan above and complete the highlighted RFQ fields.</p></article><article className="supplier"><strong>{suppliers.find(item => item.id === workspaceConversationTarget)?.name}</strong><p>We are reviewing availability and will update the shared inquiry table directly.</p></article><div className="internal-file-vault"><div><LockKeyhole size={14} /><span><strong>Supplier_internal_quote.pdf</strong><small>INTERNAL RFQ FILE · Customer sharing blocked</small></span></div><button disabled>Customer sharing blocked</button></div></>}</div>
                     <section className="trip-edit-history"><header><strong>Version & edit history</strong><span>{tripEditLog.length} recorded events</span></header>{tripEditLog.length === 0 ? <p>No edits recorded yet. Every Klook and supplier change will appear here.</p> : tripEditLog.slice(0, 6).map(entry => <article key={entry.id}><b>{entry.actor}</b><span>{entry.role}</span><p>{entry.action}</p><time>{new Date(entry.createdAt).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}</time></article>)}</section>
-                    <div className="quote-linked-composer"><textarea placeholder={`Message about ${quoteSelectedLine}…`} /><button><Send size={14} />Send</button></div>
+                    <div className="quote-linked-composer"><textarea placeholder={workspaceConversationTarget === "customer" ? `Message ${selectedCase.customerName} on WhatsApp…` : `Private message about ${quoteSelectedLine}…`} /><button><Send size={14} />Send</button></div>
                   </aside>
+                  </div>
+                  <aside className="workspace-supplier-rail"><header><strong>Suppliers</strong><span>Supplier cards remain fixed throughout the workflow</span></header><div className="selected-party-card"><small>Current conversation</small><strong>{workspaceConversationTarget === "customer" ? selectedCase.customerName : suppliers.find(item => item.id === workspaceConversationTarget)?.name}</strong><span>{workspaceConversationTarget === "customer" ? "Customer · WhatsApp" : `Supplier · ${workspaceConversationTarget.toUpperCase()}`}</span></div>{suppliers.slice(0, 5).map(item => <button key={item.id} className={workspaceConversationTarget === item.id ? "active" : ""} onClick={() => setWorkspaceConversationTarget(item.id)}><span>{item.name.slice(0, 1)}</span><div><strong>{item.name}</strong><small>ID · {item.id.toUpperCase()} · {item.regions.slice(0, 2).join(" · ")}</small></div>{workspaceConversationTarget === item.id && <CheckCircle2 size={13} />}</button>)}<div className="supplier-rail-note"><LockKeyhole size={13} /><span><strong>Private channels</strong><small>Supplier messages and files never enter customer chat.</small></span></div></aside>
                 </div>
               </section></div>}
+
+              {quoteWorkspaceOpen && selectedCase && <section className={`embedded-plan-editor document-step-${workspaceDocumentStep}`} style={worksheetHeight ? { height: worksheetHeight, flex: "none" } : undefined}>
+                <header><div className="document-stage-title"><span>{workspaceDocumentStep === 1 ? planUi.kicker : workspaceDocumentStep === 2 ? (locale === "zh-TW" ? "第 2 步 · 供應商詢價" : "Step 2 · Supplier RFQ") : (locale === "zh-TW" ? "第 3 步 · 正式日程" : "Step 3 · Final itinerary")}</span><strong>{workspaceDocumentStep === 1 ? planUi.title : workspaceDocumentStep === 2 ? (locale === "zh-TW" ? "編輯詢價單" : "Edit Supplier RFQ") : (locale === "zh-TW" ? "編輯日程 PDF" : "Edit Itinerary PDF")}</strong></div><div className="document-stage-progress" aria-label={locale === "zh-TW" ? "工作流程進度" : "Workflow progress"}>{[(locale === "zh-TW" ? "旅行計劃" : "Travel plan"), (locale === "zh-TW" ? "詢價單" : "Supplier RFQ"), (locale === "zh-TW" ? "日程 PDF" : "Itinerary PDF")].map((label, index) => { const step = index + 1; return <Fragment key={label}><span className={step === workspaceDocumentStep ? "active" : step < workspaceDocumentStep ? "complete" : ""}><b>{step < workspaceDocumentStep ? "✓" : step}</b>{label}</span>{step < 3 && <i>›</i>}</Fragment>; })}</div>{supplierChatId ? <button className="worksheet-back-customer" onClick={() => { setSupplierChatId(""); setWorkspaceConversationTarget("customer"); setMonitoringChannel("CUSTOMER"); }}><ArrowLeft size={14} />Back to customer</button> : lastSupplierContext?.caseId === selectedCaseId ? <button className="worksheet-back-supplier" onClick={() => enterAnchoredSupplierChat(lastSupplierContext.supplierId)}><MessageCircle size={14} />Back to {suppliers.find(item => item.id === lastSupplierContext.supplierId)?.name ?? "supplier"}</button> : <span />}</header>
+                <div className="embedded-plan-table">
+                  <div className="embedded-plan-head"><span>{planUi.item}</span><span>{planUi.information}</span><span>{planUi.action}</span></div>
+                  <div><strong>{planUi.destination}</strong><textarea value={planDestinationDates} onChange={event => setPlanDestinationDates(event.target.value)} /><button onClick={() => preparePlanQuestion(locale === "zh-TW" ? "為了完成您的旅遊方案，請確認確切的目的地、旅行日期和天數。" : "To complete your travel plan, could you confirm the exact destinations, travel dates and number of days?")}>{planUi.ask}</button></div>
+                  <div><strong>{planUi.travelers}</strong><textarea value={planTravelersPace} onChange={event => setPlanTravelersPace(event.target.value)} /><button onClick={() => preparePlanQuestion(locale === "zh-TW" ? "請確認旅客組成、兒童年齡，以及您偏好的行程節奏。" : "Could you confirm the traveler breakdown, children’s ages, and your preferred travel pace?")}>{planUi.ask}</button></div>
+                  <div className="budget-plan-row"><strong>{planUi.budget}</strong><div className="budget-field-editor"><textarea aria-label={planUi.budget} placeholder={locale === "zh-TW" ? "例如：JPY 180,000，2 位成人 + 2 位兒童的整團總預算" : "Example: JPY 180,000 total for 2 adults + 2 children"} value={planBudget} onChange={event => setPlanBudget(event.target.value)} /><div className={`budget-visibility ${budgetVisibleToSuppliers ? "shared" : "private"}`}><span>{budgetVisibleToSuppliers ? <Eye size={13} /> : <LockKeyhole size={13} />}<b>{budgetVisibleToSuppliers ? (locale === "zh-TW" ? "供應商可見" : "Shown to supplier") : (locale === "zh-TW" ? "僅 Klook 可見" : "Klook only")}</b></span><button onClick={() => { setBudgetVisibleToSuppliers(value => !value); recordTripEdit(user?.name ?? "Klook Agent", "KLOOK", budgetVisibleToSuppliers ? "Hid customer budget from suppliers" : "Shared customer budget with suppliers"); }}>{budgetVisibleToSuppliers ? (locale === "zh-TW" ? "改為隱藏" : "Hide from supplier") : (locale === "zh-TW" ? "向供應商開放" : "Show to supplier")}</button></div></div><button onClick={() => preparePlanQuestion(locale === "zh-TW" ? "請問整個團隊的旅行總預算是多少？請確認幣別，以及這個金額是否包含所有成人和兒童。如果只能提供人均預算，請分別說明成人與兒童的金額，並告訴我們希望包含哪些服務。" : "What is the total trip budget for the entire group? Please confirm the currency and whether it includes all adults and children. If you only know per-person budgets, please give separate adult and child amounts and tell us which services should be included.")}>{planUi.ask}</button></div>
+                  <div><strong>{planUi.hotel}</strong><textarea value={quoteHotel} onChange={event => setQuoteHotel(event.target.value)} /><button onClick={() => preparePlanQuestion(locale === "zh-TW" ? "您希望旅遊方案包含什麼酒店等級、房型安排和地點？" : "What hotel category, room arrangement and preferred location should we include in your travel plan?")}>{planUi.ask}</button></div>
+                  <div><strong>{planUi.itinerary}</strong><textarea value={quoteItinerary} onChange={event => setQuoteItinerary(event.target.value)} /><button onClick={() => preparePlanQuestion(locale === "zh-TW" ? "哪些景點或體驗是必須安排的？目前每日行程中有沒有希望移除的內容？" : "Which places or experiences are essential, and is there anything you would like us to remove from the proposed daily itinerary?")}>{planUi.ask}</button></div>
+                  <div><strong>{planUi.special}</strong><textarea value={quoteInclusions} onChange={event => setQuoteInclusions(event.target.value)} /><button onClick={() => preparePlanQuestion(locale === "zh-TW" ? "您是否有飲食、無障礙、兒童座椅、接送或其他特殊需求？" : "Do you have any dietary, accessibility, child-seat, pickup or other special requirements?")}>{planUi.ask}</button></div>
+                  <div><strong>{planUi.language}</strong><textarea value={planLanguageRequirements} onChange={event => setPlanLanguageRequirements(event.target.value)} /><button onClick={() => preparePlanQuestion(locale === "zh-TW" ? "請問您需要哪種語言服務？是否還有翻譯或其他溝通需求？" : "Which service language do you need, and are there any interpretation or other communication requirements?")}>{planUi.ask}</button></div>
+                </div>
+                {workspaceDocumentStep === 2 && <section className={`rfq-pricing-control compact-commercial-line ${commercialPriceSettled ? "settled" : "locked-internal"}`}>{commercialPriceSettled ? <><span className="commercial-lock-label"><LockKeyhole size={13} />Final price</span><div className="compact-price-cell final-only"><small>Klook customer price · commission included</small><strong>{quoteCurrency} {quoteAmount}</strong></div><span className="commercial-complete">✓ Both confirmed</span><button className="generate-itinerary-from-pricing" onClick={generateFinalItinerary}><FileText size={14} />Generate Itinerary PDF</button></> : <><span className="commercial-lock-label"><LockKeyhole size={13} />Internal only</span><div className="compact-price-cell budget-reference"><small>Customer total budget</small><strong>{planBudget || "—"}</strong></div><div className="compact-price-cell"><small>Supplier base · {activeSupplierChat?.name ?? "Select supplier"}</small><span><b>{quoteCurrency}</b><input aria-label="Supplier base price" disabled={!activePricingSupplierId} value={supplierBasePrice} onChange={event => { const value = event.target.value.replace(/[^\d,.]/g, ""); setSupplierBasePrices(current => ({ ...current, [activePricingSupplierId]: value })); setSupplierPriceConfirmations(current => ({ ...current, [activePricingSupplierId]: false })); }} placeholder={activePricingSupplierId ? "120,000" : "Select supplier"} /></span><button className={supplierPriceConfirmed ? "confirmed" : "pending-confirmation"} disabled={!activePricingSupplierId || !supplierBasePrice.trim()} onClick={() => setSupplierPriceConfirmations(current => ({ ...current, [activePricingSupplierId]: true }))}>{supplierPriceConfirmed ? "✓ Supplier confirmed" : "Supplier confirm"}</button></div><div className="compact-price-cell"><small>Klook final price · commission included · {activeCommissionRate}%</small><span><b>{quoteCurrency}</b><input aria-label="Klook customer price" value={quoteAmount} readOnly placeholder="148,000" /></span><button className={klookPriceConfirmed ? "confirmed" : "pending-confirmation"} disabled={!quoteAmount.trim()} onClick={() => setKlookPriceConfirmed(true)}>{klookPriceConfirmed ? "✓ Klook confirmed" : "Klook confirm"}</button></div><button className="generate-itinerary-from-pricing" disabled={!supplierPriceConfirmed || !klookPriceConfirmed} onClick={() => { completeCommercialPrice(); generateFinalItinerary(); }}><FileText size={14} />{supplierPriceConfirmed && klookPriceConfirmed ? "Generate Final Itinerary PDF" : "Both confirm first"}</button></>}</section>}
+                <footer className={supplierChatId ? "hidden-in-supplier-chat" : ""}><span>{locale === "zh-TW" ? "Klook 判斷可詢價時生成" : "Generate when ready"}</span><div className="embedded-plan-footer-actions"><button onClick={() => setQuotePreviewOpen(true)}><FileText size={15} />{planUi.preview}</button><button className="primary generate-rfq-entry" onClick={() => { generateStructuredRfq(); setInquirySelectionMode(true); recordTripEdit(user?.name ?? "Klook Agent", "KLOOK", "Marked the customer plan sufficiently aligned for supplier inquiry based on the conversation"); }}><FileText size={14} />{locale === "zh-TW" ? "生成供應商詢價單" : "Generate Supplier RFQ"}</button></div></footer>
+              </section>}
+              {quoteWorkspaceOpen && selectedCase && <div className="workspace-vertical-splitter" role="separator" aria-label="Resize worksheet and conversation" aria-orientation="horizontal" onPointerDown={startWorksheetResize}><span /></div>}
 
               {quotePreviewOpen && selectedCase && <div className="quote-preview-backdrop" onMouseDown={() => setQuotePreviewOpen(false)}><section className="quote-preview mobile-pdf-preview" role="dialog" aria-modal="true" aria-labelledby="quote-preview-title" onMouseDown={event => event.stopPropagation()}>
                 <button className="quote-preview-close" onClick={() => setQuotePreviewOpen(false)}><X size={15} /></button>
                 <div className="mobile-pdf-badge"><FileText size={13} />Mobile PDF · Final Itinerary V1</div><small>Customer preview · Internal RFQ and supplier costs hidden</small><h2 id="quote-preview-title">{tripTitle}</h2><p className="quote-preview-subtitle">Final Itinerary · Prepared and priced by Klook Travel Planner</p><p className="quote-preview-introduction">{tripIntroduction}</p>
                 <div className="quote-preview-price"><strong>{quoteCurrency} {quoteAmount || "—"}</strong><span>{quoteBasis === "TOTAL" ? "Total price" : "Price per person"} · {selectedCase.travelers} travelers</span><b>Valid until {quoteValidUntil || "—"}</b></div>
                 <div className="quote-preview-content"><article><span>Itinerary</span><p>{quoteItinerary}</p></article><article><span>Hotel</span><p>{quoteHotel}</p></article><article><span>Includes</span><p>{quoteInclusions}</p></article><article><span>Excludes</span><p>{quoteExclusions}</p></article><article><span>Service terms</span><p>{quoteTerms}</p></article>{quoteAttachments.length > 0 && <article><span>Attachments</span><p>{quoteAttachments.join(" · ")}</p></article>}</div>
-                <div className="quote-preview-actions"><button onClick={() => setQuotePreviewOpen(false)}>Back to edit</button>{tripWorkflowStage === "KLOOK_FINAL_REVIEW" && <button className="primary" disabled={sendingSummary || !canCommunicate || !quoteAmount.trim() || !quoteValidUntil || !quoteItinerary.trim() || !quoteTerms.trim()} onClick={() => void sendOfficialQuote()}><Send size={14} />{sendingSummary ? "Sending…" : "Send Final Itinerary"}</button>}</div>
+                <div className="quote-preview-actions"><button onClick={() => setQuotePreviewOpen(false)}>{locale === "zh-TW" ? "返回編輯" : "Back to edit"}</button>{tripWorkflowStage === "TRIP_PLAN" && <button className="primary" disabled={sendingSummary || !canCommunicate || !quoteItinerary.trim()} onClick={() => void sendTravelPlanPdf()}><Send size={14} />{sendingSummary ? (locale === "zh-TW" ? "發送中…" : "Sending…") : (locale === "zh-TW" ? "發送旅遊方案 PDF" : "Send Travel Plan PDF")}</button>}{tripWorkflowStage === "KLOOK_FINAL_REVIEW" && <button className="primary" disabled={sendingSummary || !canCommunicate || !quoteAmount.trim() || !quoteValidUntil || !quoteItinerary.trim() || !quoteTerms.trim()} onClick={() => void sendOfficialQuote()}><Send size={14} />{sendingSummary ? "Sending…" : "Send Final Itinerary"}</button>}</div>
               </section></div>}
 
-              {supplierChatId && suppliers.find(item => item.id === supplierChatId) ? <SupplierDirectConversation supplier={suppliers.find(item => item.id === supplierChatId)!} tourCase={selectedCase} inquiries={supplierInquiries[supplierChatId] ?? []} canSend={canCommunicate} onClose={() => setSupplierChatId("")} /> : <>
+              {supervisedSupplierId && selectedCase.assignedSupplierId === supervisedSupplierId && <div className="monitoring-channel-bar"><span><Users size={13} /><b>Three-party monitoring</b><small>{joinedMonitoringTalk ? "Klook joined" : "Observe only"}</small></span><div><button className={monitoringChannel === "CUSTOMER" ? "active" : ""} onClick={() => { setMonitoringChannel("CUSTOMER"); setSupplierChatId(""); }}>Back to customer</button><button className={monitoringChannel === "SUPPLIER" ? "active" : ""} onClick={() => { setMonitoringChannel("SUPPLIER"); enterAnchoredSupplierChat(supervisedSupplierId); }}>Back to supplier</button><button className="join-monitoring-talk" onClick={() => { setMonitoringChannel("THREE_WAY"); setJoinedMonitoringTalk(true); }}>{joinedMonitoringTalk ? "Joined" : "Join talk"}</button></div></div>}
+              {supervisedSupplierId && selectedCase.assignedSupplierId === supervisedSupplierId && monitoringChannel === "THREE_WAY" ? <section className="three-way-monitor"><header><strong>{selectedCase.customerName}</strong><span>↔</span><strong>{suppliers.find(item => item.id === supervisedSupplierId)?.name}</strong><b>Klook monitoring</b></header><div><article><strong>{selectedCase.customerName}</strong><p>Could we confirm tomorrow's pickup time?</p></article><article className="supplier"><strong>{suppliers.find(item => item.id === supervisedSupplierId)?.name}</strong><p>Yes, the driver will arrive at 09:00. We will update the itinerary worksheet.</p></article>{joinedMonitoringTalk && <article className="klook"><strong>Klook</strong><p>Klook has joined this service conversation.</p></article>}</div>{joinedMonitoringTalk && <footer><textarea placeholder="Reply to the monitored three-party conversation…" /><button><Send size={13} />Send</button></footer>}</section> : supplierChatId && suppliers.find(item => item.id === supplierChatId) ? <SupplierDirectConversation supplier={suppliers.find(item => item.id === supplierChatId)!} inquiries={supplierInquiries[supplierChatId] ?? []} linkedSuppliers={suppliers.filter(item => supplierInquiries[item.id]?.some(inquiry => inquiry.text.includes(`Customer: ${selectedCase.customerName}`)))} selectedPricingSupplierId={activePricingSupplierId} canSend={canCommunicate} onSelectSupplier={setPricingComparisonSupplierId} onRequestQuote={() => sendSupplierInquiry(supplierChatId)} /> : <>
               <div className="conversation-header">
                 <div>
                   <strong>{locale === "zh-TW" ? "遊客對話" : "Customer Conversation"}</strong>
                   <span>WhatsApp / IM · Customer-visible conversation only</span>
                 </div>
-                <button className={`intake-agent-toggle ${intakeActive && !intakePaused ? "running" : ""}`} onClick={toggleIntakeAgent}>{intakeActive && !intakePaused ? <Pause size={13} /> : <Play size={13} />}{!intakeActive ? "Start Intake Agent" : intakePaused ? "Resume Intake Agent" : "Pause Intake Agent"}</button>
               </div>
 
-              <div className="messages">
+              <div className="messages" ref={customerMessagesRef}>
                 {(intakeActive || Object.keys(intakeAnswers).length > 0) && <section className="intake-progress-card"><header><div><Bot size={15} /><span><strong>Klook Trip Assistant</strong><small>{intakePaused ? "Paused by human agent" : intakeConfirmationStatus === "WAITING" ? "Waiting for customer confirmation" : "Collecting requirements in WhatsApp"}</small></span></div><b>{Object.keys(intakeAnswers).length}/10</b></header><div>{intakeTopics.map(topic => <span key={topic.id} className={intakeAnswers[topic.id] ? "complete" : "missing"}>{intakeAnswers[topic.id] && <CheckCircle2 size={9} />}{topic.label}</span>)}</div>{intakeActive && !intakePaused && <button className="prototype-incoming-reply" onClick={simulateNextCustomerAnswer}>Prototype: receive next WhatsApp reply</button>}</section>}
                 {visibleMessages.map(message => (
                   <article key={message.id} className={`message ${message.senderId === user?.id || message.senderName === "Klook Trip Assistant" ? "mine" : ""} ${message.senderName === "Klook Trip Assistant" ? "intake-agent-message" : ""} ${message.tab === "INTERNAL_CHAT" ? "internal-message" : ""} ${message.kind === "SUMMARY_TO_CUSTOMER" ? "summary-message" : ""} ${message.kind === "SUMMARY_TO_INTERNAL" ? "internal-summary-message" : ""}`}>
@@ -845,25 +1071,22 @@ export default function App() {
                       </div>
                     )}
                     <strong>{message.kind === "SUMMARY_TO_CUSTOMER"
-                      ? message.text.startsWith("[FINAL_ITINERARY_PDF]") ? (locale === "zh-TW" ? "Klook 最終行程 PDF" : "Klook Final Itinerary PDF") : (locale === "zh-TW" ? "已發送給客戶的行程摘要" : "Trip summary sent to customer")
+                      ? message.text.startsWith("[TRAVEL_PLAN_PDF]") ? (locale === "zh-TW" ? "Klook 旅遊方案 PDF" : "Klook Travel Plan PDF") : message.text.startsWith("[FINAL_ITINERARY_PDF]") ? (locale === "zh-TW" ? "Klook 最終行程 PDF" : "Klook Final Itinerary PDF") : (locale === "zh-TW" ? "已發送給客戶的行程摘要" : "Trip summary sent to customer")
                       : message.kind === "SUMMARY_TO_INTERNAL"
                         ? (locale === "zh-TW" ? `由 ${message.senderName} 發送至內部通訊` : `Sent to internal chat by ${message.senderName}`)
                         : message.senderName === "Klook Trip Assistant" ? <><Bot size={11} />Klook Trip Assistant</> : message.senderName}</strong>
-                    {message.text.startsWith("[FINAL_ITINERARY_PDF]") ? <div className="whatsapp-pdf-card"><div><FileText size={24} /><span><b>{message.text.match(/filename=([^\n]+)/)?.[1] ?? "Klook_Final_Itinerary_V1.pdf"}</b><small>PDF · Mobile optimized · Customer-safe</small></span></div><p>Please review this Final Itinerary PDF and confirm this exact version in WhatsApp.</p><button onClick={() => { setQuotePreviewOpen(true); setTripWorkflowStage(current => current === "WAITING_CUSTOMER" ? current : current); }}><Eye size={12} />Open PDF preview</button></div> : <p>{message.text}</p>}
+                    {message.text.includes("_PDF]") ? <div className="whatsapp-pdf-card"><div><FileText size={24} /><span><b>{message.text.match(/filename=([^\n]+)/)?.[1] ?? "Klook_Travel_Plan_V1.pdf"}</b><small>PDF · Mobile optimized · Customer-safe</small></span></div><p>{message.text.startsWith("[TRAVEL_PLAN_PDF]") ? "Please review this Travel Plan PDF and confirm or request changes in WhatsApp." : "Please review this Final Itinerary PDF and confirm this exact version in WhatsApp."}</p><button onClick={() => setQuotePreviewOpen(true)}><Eye size={12} />Open PDF preview</button></div> : <p>{message.text}</p>}
                     <time>{new Date(message.createdAt).toLocaleTimeString()}</time>
                   </article>
                 ))}
-                {intakeConfirmationStatus !== "NONE" && <section className="trip-confirmation-card"><header><div><small>Klook Trip Requirement Confirmation</small><strong>{selectedCase.destination} Family Custom Tour</strong></div><span className={`confirmation-state ${intakeConfirmationStatus.toLowerCase()}`}>{intakeConfirmationStatus.replaceAll("_", " ")}</span></header><dl>{intakeTopics.map(topic => <div key={topic.id}><dt>{topic.label}</dt><dd>{intakeAnswers[topic.id] || "Not confirmed"}</dd></div>)}</dl><footer>{intakeConfirmationStatus === "WAITING" && <><button onClick={resetIntakeForChanges}>Request changes</button><button className="primary" onClick={() => { setIntakeConfirmationStatus("CONFIRMED"); setIntakeMessages(current => [...current, intakeMessage(selectedCase.customerName, "CUSTOMER", "Confirmed.")]); }}>Prototype: customer confirms</button></>}{intakeConfirmationStatus === "CONFIRMED" && <button className="primary" onClick={() => setIntakeConfirmationStatus("KLOOK_APPROVED")}>Klook review & approve</button>}{intakeConfirmationStatus === "KLOOK_APPROVED" && <button className="primary" onClick={() => setQuoteWorkspaceOpen(true)}><FileText size={13} />Create RFQ</button>}</footer></section>}
+                {intakeConfirmationStatus !== "NONE" && <section className="trip-confirmation-card"><header><div><small>Klook Trip Requirement Alignment</small><strong>{selectedCase.destination} Family Custom Tour</strong></div><span className={`confirmation-state ${intakeConfirmationStatus.toLowerCase()}`}>{intakeConfirmationStatus.replaceAll("_", " ")}</span></header><dl>{intakeTopics.map(topic => <div key={topic.id}><dt>{topic.label}</dt><dd>{intakeAnswers[topic.id] || "Not confirmed"}</dd></div>)}</dl><footer>{intakeConfirmationStatus === "WAITING" && <><button onClick={resetIntakeForChanges}>Customer asks for changes</button><button className="primary" onClick={() => { setIntakeConfirmationStatus("CONFIRMED"); setIntakeMessages(current => [...current, intakeMessage(selectedCase.customerName, "CUSTOMER", "This looks good. Please continue.")]); }}>Prototype: customer says it looks good</button></>}{intakeConfirmationStatus === "CONFIRMED" && <button className="primary" onClick={() => setIntakeConfirmationStatus("KLOOK_APPROVED")}>Klook marks plan ready</button>}{intakeConfirmationStatus === "KLOOK_APPROVED" && <button className="primary" onClick={() => { generateStructuredRfq(); setQuoteWorkspaceOpen(true); setInquirySelectionMode(true); }}><FileText size={13} />Generate Supplier RFQ</button>}</footer></section>}
               </div>
 
               <div className="composer customer-only-composer">
                 <div className="customer-only-badge"><Globe2 size={13} /><span><strong>Customer</strong><small>WhatsApp / IM</small></span></div>
                 {!canCommunicate && <div className="claim-required-notice"><LockKeyhole size={13} />Claim this customer to send messages</div>}
                 <textarea value={draft} disabled={!canCommunicate} onChange={e => setDraft(e.target.value)} placeholder={canCommunicate ? "Message to the customer…" : "Claim this customer before communicating…"} />
-                <select disabled={!canCommunicate} className="quick-question-select" aria-label={locale === "zh-TW" ? "常用問題" : "Quick questions"} value="" onChange={event => event.target.value && setDraft(event.target.value)}>
-                  <option value="">{locale === "zh-TW" ? "常用" : "Quick"}</option>
-                  {quickQuestions.map((question, index) => <option key={question} value={question}>{index + 1}. {question}</option>)}
-                </select>
+                <button disabled={!canCommunicate} className={`quick-question-select intake-composer-button ${intakeActive && !intakePaused ? "running" : ""}`} onClick={toggleIntakeAgent}>{intakeActive && !intakePaused ? <Pause size={14} /> : <Bot size={14} />}<span>{!intakeActive ? (locale === "zh-TW" ? "AI 收集" : "AI Intake") : intakePaused ? (locale === "zh-TW" ? "繼續收集" : "Resume") : (locale === "zh-TW" ? "暫停收集" : "Pause")}</span></button>
                 <button className="primary composer-send" disabled={!canCommunicate} onClick={sendMessage}><Send size={16} />Send</button>
               </div>
               </>}
@@ -871,7 +1094,7 @@ export default function App() {
           ) : <div className="empty">Select a customer.</div>}
         </section>
 
-        <SupplierHub suppliers={suppliers} cases={cases} matches={supplierMatches} matching={supplierMatching} inquiryMode={inquirySelectionMode} canContact={canCommunicate} readSupplierIds={readSupplierIds} assignmentRecords={assignmentRecords} inquiredSupplierIds={Object.entries(supplierInquiries).filter(([, inquiries]) => inquiries.some(inquiry => inquiry.text.includes(`Customer: ${selectedCase?.customerName ?? ""}`))).map(([supplierId]) => supplierId)} activeSupplierId={supplierChatId} assignedSupplierId={selectedCase?.assignedSupplierId} supervisedSupplierId={supervisedSupplierId} supplierColor={supplierColor} onAnalyze={() => void analyzeSupplierMatches()} onCancelInquiry={() => setInquirySelectionMode(false)} onSupervise={toggleSupervise} onChat={openSupplierChat} onInquiry={sendSupplierInquiry} onAssign={requestAssignment} />
+        <SupplierHub suppliers={suppliers} cases={cases} matches={supplierMatches} matching={supplierMatching} inquiryMode={inquirySelectionMode} canContact={canCommunicate} canAssign={supplierId => commercialSettledSupplierId === supplierId && ["WAITING_CUSTOMER", "CUSTOMER_CONFIRMED", "ASSIGNED"].includes(tripWorkflowStage)} priceConfirmedSupplierId={commercialSettledSupplierId} commissionRateForSupplier={supplierId => commissionRates[`${supplierId}:${selectedCaseId}`] ?? 20} onCommissionRateChange={updateCommissionRate} readSupplierIds={readSupplierIds} assignmentRecords={assignmentRecords} inquiredSupplierIds={Object.entries(supplierInquiries).filter(([, inquiries]) => inquiries.some(inquiry => inquiry.text.includes(`Customer: ${selectedCase?.customerName ?? ""}`))).map(([supplierId]) => supplierId)} activeSupplierId={supplierChatId} assignedSupplierId={selectedCase?.assignedSupplierId} supervisedSupplierId={supervisedSupplierId} supplierColor={supplierColor} onAnalyze={() => void analyzeSupplierMatches()} onCancelInquiry={() => setInquirySelectionMode(false)} onSupervise={toggleSupervise} onChat={openSupplierChat} onInquiry={sendSupplierInquiry} onAssign={requestAssignment} />
       </section>
     </main>
   );
