@@ -948,6 +948,14 @@ button.primary,.composer-send,.direct-supplier-composer.single-line > button,.rf
 .budget-field-editor textarea { color: #26352d; border-color: #d6b45e; background: #fff; }
 .budget-visibility.private { color: #6e4b00; background: var(--confidential); }
 .budget-visibility.shared { color: #12583a; background: #e0f2e8; }
+.embedded-plan-table .budget-visibility button,
+.budget-visibility.private button,
+.budget-visibility.shared button {
+  color: #fff !important;
+  border-color: transparent !important;
+}
+.embedded-plan-table .budget-visibility.private button { background: #8a5a00 !important; }
+.embedded-plan-table .budget-visibility.shared button { background: #176b45 !important; }
 
 .rfq-pricing-control.locked-internal,.compact-commercial-line.locked-internal { border-color: #c99722; background: #fff7dc; }
 .commercial-lock-label { color: #684900; background: #ffe59a; }

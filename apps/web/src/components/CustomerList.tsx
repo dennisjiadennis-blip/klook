@@ -36,6 +36,14 @@ export function CustomerList({ cases, suppliers, selectedCaseId, supervisedSuppl
   const priorityById = new Map(priorities.map(item => [item.caseId, item]));
   const supervising = suppliers.find(item => item.id === supervisedSupplierId);
   const active = cases.filter(item => item.status !== "BOOKED").sort((a, b) => {
+    const aWaitingForClaim = !a.claimedByUserId ? 0 : 1;
+    const bWaitingForClaim = !b.claimedByUserId ? 0 : 1;
+    if (aWaitingForClaim !== bWaitingForClaim) return aWaitingForClaim - bWaitingForClaim;
+    if (aWaitingForClaim === 0 && bWaitingForClaim === 0) {
+      const aWaitingSince = new Date(a.connectedAt ?? a.lastActivity).getTime();
+      const bWaitingSince = new Date(b.connectedAt ?? b.lastActivity).getTime();
+      if (aWaitingSince !== bWaitingSince) return aWaitingSince - bWaitingSince;
+    }
     const aSupervised = supervisedSupplierId && a.assignedSupplierId === supervisedSupplierId ? 0 : 1;
     const bSupervised = supervisedSupplierId && b.assignedSupplierId === supervisedSupplierId ? 0 : 1;
     if (aSupervised !== bSupervised) return aSupervised - bSupervised;
