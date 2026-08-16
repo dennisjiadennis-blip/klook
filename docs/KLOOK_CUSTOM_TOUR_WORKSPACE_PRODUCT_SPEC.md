@@ -25,7 +25,7 @@ Workspace 用一份持续更新的结构化工作文档连接游客需求、供�
 
 1. **Edit Travel Plan**：Klook 与游客完善旅行需求。
 2. **Edit Supplier RFQ**：Klook 与一个或多个供应商分别询价、比价。
-3. **Edit Itinerary PDF**：价格和服务确认后生成面向游客的正式行程 PDF。
+3. **Edit Itinerary Webpage**：价格和服务确认后发布面向游客的正式行程网页。
 
 中央区域上部约 60% 为工作文档，下部为聊天；二者之间有可上下拖动的水平分隔线。
 
@@ -64,7 +64,7 @@ Workspace 用一份持续更新的结构化工作文档连接游客需求、供�
 1. 目标供应商已确认自己的底价；
 2. Klook 已确认包含佣金的游客最终价；
 3. 两次确认针对同一个 `caseId + supplierId + quoteVersion`；
-4. 最终 Itinerary PDF 已生成并发送给游客；
+4. 最终 Itinerary Webpage 已发布，带版本的安全 URL 已发送给游客；
 5. 当前员工持有该客户 Claim；
 6. 游客尚未分配给其他供应商。
 
@@ -162,7 +162,7 @@ Travel Plan 是固定结构，未知内容保持为空并通过颜色表达状�
 - `Klook only`；
 - `Shown to supplier`。
 
-Klook 可以预览移动端友好的 Travel Plan PDF，并通过游客原有 WhatsApp / IM 会话发送。游客确认是自然语言状态，不应要求游客按员工式流程填写正式确认表。
+Klook 可以预览移动端友好的 Travel Plan Webpage，并通过游客原有 WhatsApp / IM 会话发送安全 URL。游客在网页上确认当前版本后，仍可在 IM 中继续自然语言回复或提出修改，不应要求游客按员工式流程填写正式确认表。
 
 ## 6. Supplier RFQ 与比价
 
@@ -223,7 +223,7 @@ customer_price = supplier_base_price × (1 + commission_rate)
 - Supplier confirm；
 - Klook confirm。
 
-未确认时也不能隐藏按钮。供应商确认后，Klook 侧显示绿色勾；Klook 确认同理。只有两者都确认，才能生成 Final Itinerary PDF。
+未确认时也不能隐藏按钮。供应商确认后，Klook 侧显示绿色勾；Klook 确认同理。只有两者都确认，才能发布 Final Itinerary Webpage。
 
 ### 7.3 确认后的数据展示
 
@@ -248,14 +248,14 @@ customer_price = supplier_base_price × (1 + commission_rate)
 
 任何影响价格的修改都必须创建新版本或撤销确认，禁止在已确认版本上静默覆盖。
 
-## 8. PDF 与游客交付
+## 8. 行程网页与游客交付
 
-游客收到的是移动端适配 PDF 文件，不是把完整方案拆成多条聊天消息。至少有两个客户安全版本：
+游客在 WhatsApp 或其他 IM 中收到的是一个带版本的安全 URL，不是 PDF，也不是把完整方案拆成多条聊天消息。网页必须适配手机，并至少支持两个客户安全版本：
 
-1. Travel Plan PDF：需求与方案确认；
-2. Final Itinerary PDF：双方价格确认后的唯一正式报价与行程。
+1. Travel Plan Webpage：需求与方案确认；
+2. Final Itinerary Webpage：双方价格确认后的唯一正式报价与行程。
 
-PDF 中永远不得包含：
+网页中永远不得包含：
 
 - 供应商底价；
 - Klook 佣金率；
@@ -349,7 +349,7 @@ tenantId + caseId + supplierId + rfqId + quoteVersion
 - 目标供应商双方确认；
 - Final Itinerary 已发送；
 - 没有其他 active assignment；
-- 确认版本与最终 PDF 的价格版本一致。
+- 确认版本与最终行程网页的价格版本一致。
 
 ## 13. 供应商 WeChat 对接改造规范
 
@@ -560,13 +560,13 @@ Channel Worker 必须支持：
 
 禁止在日志中打印 access token、解密密钥、完整 webhook payload、游客联系方式或底价。
 
-### 13.10 文件与 PDF
+### 13.10 文件与行程网页
 
 - Supplier RFQ 文件属于 `KLOOK_AND_CURRENT_SUPPLIER`，不能进入游客会话附件列表。
 - 供应商通过微信上传的文件默认是内部供应商附件。
 - 文件需要独立 object key，不能使用可猜测的公开 URL。
 - 下载使用短期 signed URL，并校验当前 user、supplierId、rfqId 和 document audience。
-- Final Itinerary PDF 生成后，供应商只能看到与游客相同的最终客户安全版本。
+- Final Itinerary Webpage 发布后，供应商只能看到与游客相同的最终客户安全版本。
 - 内部 RFQ、供应商报价 PDF 和旧版本不得被转发到游客聊天。
 
 ### 13.11 会话路由与隔离
@@ -617,7 +617,7 @@ POST   /api/supplier-channel/deliveries/:deliveryId/retry
 - [ ] 文件未扫描完成前不可下载。
 - [ ] 发送失败可见、可重试、有审计记录。
 - [ ] 所有供应商操作可追溯到 supplier contact 和 channel identity。
-- [ ] Assign API 仍在服务端验证双向确认与最终 PDF，不因微信侧按钮而绕过。
+- [ ] Assign API 仍在服务端验证双向确认与最终行程网页已发布并发送，不因微信侧按钮而绕过。
 
 ## 14. 实时事件建议
 

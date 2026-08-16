@@ -149,13 +149,13 @@ export default function App() {
     item: "方案項目", information: "目前內容", action: "操作", ask: "詢問遊客",
     destination: "目的地與日期", travelers: "旅客與行程節奏", budget: "整團旅行總預算", hotel: "酒店需求",
     itinerary: "每日行程", special: "特殊需求", language: "語言與溝通需求",
-    hint: "點擊「詢問遊客」，系統會把對應問題準備到下方聊天輸入框。", preview: "預覽遊客 PDF"
+    hint: "點擊「詢問遊客」，系統會把對應問題準備到下方聊天輸入框。", preview: "預覽遊客網頁"
   } : {
     kicker: "Step 1 · Travel plan", title: "Edit Travel Plan", close: "Close editor",
     item: "Plan item", information: "Current information", action: "Action", ask: "Ask customer",
     destination: "Destination & dates", travelers: "Travelers & pace", budget: "Total trip budget", hotel: "Hotel",
     itinerary: "Daily itinerary", special: "Special requirements", language: "Language & communication",
-    hint: "Click “Ask customer” to prepare the exact question in the chat box below.", preview: "Preview customer PDF"
+    hint: "Click “Ask customer” to prepare the exact question in the chat box below.", preview: "Preview customer webpage"
   };
   const workspaceDocumentStep = ["KLOOK_FINAL_REVIEW", "WAITING_CUSTOMER", "CUSTOMER_CONFIRMED", "ASSIGNED"].includes(tripWorkflowStage)
     ? 3
@@ -469,12 +469,12 @@ export default function App() {
   function quoteToText() {
     if (!selectedCase) return "";
     return [
-      "[FINAL_ITINERARY_PDF]",
-      `filename=Klook_${selectedCase.destination.replaceAll(" ", "_")}_Final_Itinerary_V1.pdf`,
+      "[FINAL_ITINERARY_WEB]",
+      `url=https://travel.klook.com/itinerary/${encodeURIComponent(selectedCase.id)}?version=1`,
       `title=${tripTitle}`,
       `price=${quoteCurrency} ${quoteAmount || "—"}`,
       `validUntil=${quoteValidUntil || "—"}`,
-      "layout=MOBILE_SINGLE_COLUMN",
+      "layout=RESPONSIVE_MOBILE_WEB",
       "customerSafe=true"
     ].join("\n");
   }
@@ -491,8 +491,8 @@ export default function App() {
       await api.sendSummaryToCustomer(selectedCase.id, quoteToText());
       setQuotePreviewOpen(false);
       setTripWorkflowStage("WAITING_CUSTOMER");
-      recordTripEdit("Klook Agent", "KLOOK", "Generated and sent the mobile-optimized Final Itinerary PDF Version 1 in WhatsApp");
-      setSummarySendFeedback("Final Itinerary PDF sent in WhatsApp · Version 1");
+      recordTripEdit("Klook Agent", "KLOOK", "Published Final Itinerary webpage Version 1 and sent its secure URL in WhatsApp");
+      setSummarySendFeedback("Final Itinerary webpage URL sent in WhatsApp · Version 1");
       window.setTimeout(() => setSummarySendFeedback(""), 3600);
     } catch {
       setSummarySendFeedback("Quote could not be sent. Please try again.");
@@ -504,20 +504,20 @@ export default function App() {
   async function sendTravelPlanPdf() {
     if (!selectedCase || sendingSummary || !quoteItinerary.trim()) return;
     if (!canCommunicate) {
-      setCaseError("Claim this customer before sending the travel plan PDF.");
+      setCaseError("Claim this customer before sending the travel plan webpage.");
       return;
     }
     setSendingSummary(true);
     try {
-      const fileName = `Klook_${selectedCase.destination.replaceAll(" ", "_")}_Travel_Plan_V1.pdf`;
-      await api.sendSummaryToCustomer(selectedCase.id, ["[TRAVEL_PLAN_PDF]", `filename=${fileName}`, `title=${tripTitle}`, "layout=MOBILE_SINGLE_COLUMN", "customerSafe=true"].join("\n"));
+      const secureUrl = `https://travel.klook.com/plan/${encodeURIComponent(selectedCase.id)}?version=1`;
+      await api.sendSummaryToCustomer(selectedCase.id, ["[TRAVEL_PLAN_WEB]", `url=${secureUrl}`, `title=${tripTitle}`, "layout=RESPONSIVE_MOBILE_WEB", "customerSafe=true"].join("\n"));
       setQuotePreviewOpen(false);
       setIntakeConfirmationStatus("WAITING");
-      recordTripEdit(user?.name ?? "Klook Agent", "KLOOK", "Sent mobile Travel Plan PDF Version 1 to the customer in WhatsApp");
-      setSummarySendFeedback(locale === "zh-TW" ? "旅遊方案 PDF 已發送給遊客 · 等待確認" : "Travel Plan PDF sent · Waiting for customer confirmation");
+      recordTripEdit(user?.name ?? "Klook Agent", "KLOOK", "Published Travel Plan webpage Version 1 and sent its secure URL in WhatsApp");
+      setSummarySendFeedback(locale === "zh-TW" ? "旅遊方案網頁 URL 已發送給遊客 · 等待確認" : "Travel Plan webpage URL sent · Waiting for customer confirmation");
       window.setTimeout(() => setSummarySendFeedback(""), 4200);
     } catch {
-      setSummarySendFeedback(locale === "zh-TW" ? "旅遊方案 PDF 發送失敗" : "Travel Plan PDF could not be sent");
+      setSummarySendFeedback(locale === "zh-TW" ? "旅遊方案網頁 URL 發送失敗" : "Travel Plan webpage URL could not be sent");
     } finally {
       setSendingSummary(false);
     }
@@ -693,7 +693,7 @@ export default function App() {
       return;
     }
     if (!["WAITING_CUSTOMER", "CUSTOMER_CONFIRMED", "ASSIGNED"].includes(tripWorkflowStage) && selectedCase.assignedSupplierId !== supplierId) {
-      setCaseError("Generate and send the final Itinerary PDF to the customer before assignment.");
+      setCaseError("Publish and send the final itinerary webpage URL to the customer before assignment.");
       return;
     }
     if (!canCommunicate) {
@@ -1022,7 +1022,7 @@ export default function App() {
               </section></div>}
 
               {quoteWorkspaceOpen && selectedCase && <section className={`embedded-plan-editor document-step-${workspaceDocumentStep}`} style={worksheetHeight ? { height: worksheetHeight, flex: "none" } : undefined}>
-                <header><div className="document-stage-title"><span>{workspaceDocumentStep === 1 ? planUi.kicker : workspaceDocumentStep === 2 ? (locale === "zh-TW" ? "第 2 步 · 供應商詢價" : "Step 2 · Supplier RFQ") : (locale === "zh-TW" ? "第 3 步 · 正式日程" : "Step 3 · Final itinerary")}</span><strong>{workspaceDocumentStep === 1 ? planUi.title : workspaceDocumentStep === 2 ? (locale === "zh-TW" ? "編輯詢價單" : "Edit Supplier RFQ") : (locale === "zh-TW" ? "編輯日程 PDF" : "Edit Itinerary PDF")}</strong></div><div className="document-stage-progress" aria-label={locale === "zh-TW" ? "工作流程進度" : "Workflow progress"}>{[(locale === "zh-TW" ? "旅行計劃" : "Travel plan"), (locale === "zh-TW" ? "詢價單" : "Supplier RFQ"), (locale === "zh-TW" ? "日程 PDF" : "Itinerary PDF")].map((label, index) => { const step = index + 1; return <Fragment key={label}><span className={step === workspaceDocumentStep ? "active" : step < workspaceDocumentStep ? "complete" : ""}><b>{step < workspaceDocumentStep ? "✓" : step}</b>{label}</span>{step < 3 && <i>›</i>}</Fragment>; })}</div>{supplierChatId ? <button className="worksheet-back-customer" onClick={() => { setSupplierChatId(""); setWorkspaceConversationTarget("customer"); setMonitoringChannel("CUSTOMER"); }}><ArrowLeft size={14} />Back to customer</button> : lastSupplierContext?.caseId === selectedCaseId ? <button className="worksheet-back-supplier" onClick={() => enterAnchoredSupplierChat(lastSupplierContext.supplierId)}><MessageCircle size={14} />Back to {suppliers.find(item => item.id === lastSupplierContext.supplierId)?.name ?? "supplier"}</button> : <span />}</header>
+                <header><div className="document-stage-title"><span>{workspaceDocumentStep === 1 ? planUi.kicker : workspaceDocumentStep === 2 ? (locale === "zh-TW" ? "第 2 步 · 供應商詢價" : "Step 2 · Supplier RFQ") : (locale === "zh-TW" ? "第 3 步 · 正式日程網頁" : "Step 3 · Final itinerary webpage")}</span><strong>{workspaceDocumentStep === 1 ? planUi.title : workspaceDocumentStep === 2 ? (locale === "zh-TW" ? "編輯詢價單" : "Edit Supplier RFQ") : (locale === "zh-TW" ? "編輯日程網頁" : "Edit Itinerary Webpage")}</strong></div><div className="document-stage-progress" aria-label={locale === "zh-TW" ? "工作流程進度" : "Workflow progress"}>{[(locale === "zh-TW" ? "旅行計劃" : "Travel plan"), (locale === "zh-TW" ? "詢價單" : "Supplier RFQ"), (locale === "zh-TW" ? "日程網頁" : "Itinerary webpage")].map((label, index) => { const step = index + 1; return <Fragment key={label}><span className={step === workspaceDocumentStep ? "active" : step < workspaceDocumentStep ? "complete" : ""}><b>{step < workspaceDocumentStep ? "✓" : step}</b>{label}</span>{step < 3 && <i>›</i>}</Fragment>; })}</div>{supplierChatId ? <button className="worksheet-back-customer" onClick={() => { setSupplierChatId(""); setWorkspaceConversationTarget("customer"); setMonitoringChannel("CUSTOMER"); }}><ArrowLeft size={14} />Back to customer</button> : lastSupplierContext?.caseId === selectedCaseId ? <button className="worksheet-back-supplier" onClick={() => enterAnchoredSupplierChat(lastSupplierContext.supplierId)}><MessageCircle size={14} />Back to {suppliers.find(item => item.id === lastSupplierContext.supplierId)?.name ?? "supplier"}</button> : <span />}</header>
                 <div className="embedded-plan-table">
                   <div className="embedded-plan-head"><span>{planUi.item}</span><span>{planUi.information}</span><span>{planUi.action}</span></div>
                   <div><strong>{planUi.destination}</strong><textarea value={planDestinationDates} onChange={event => setPlanDestinationDates(event.target.value)} /><button onClick={() => preparePlanQuestion(locale === "zh-TW" ? "為了完成您的旅遊方案，請確認確切的目的地、旅行日期和天數。" : "To complete your travel plan, could you confirm the exact destinations, travel dates and number of days?")}>{planUi.ask}</button></div>
@@ -1033,17 +1033,17 @@ export default function App() {
                   <div><strong>{planUi.special}</strong><textarea value={quoteInclusions} onChange={event => setQuoteInclusions(event.target.value)} /><button onClick={() => preparePlanQuestion(locale === "zh-TW" ? "您是否有飲食、無障礙、兒童座椅、接送或其他特殊需求？" : "Do you have any dietary, accessibility, child-seat, pickup or other special requirements?")}>{planUi.ask}</button></div>
                   <div><strong>{planUi.language}</strong><textarea value={planLanguageRequirements} onChange={event => setPlanLanguageRequirements(event.target.value)} /><button onClick={() => preparePlanQuestion(locale === "zh-TW" ? "請問您需要哪種語言服務？是否還有翻譯或其他溝通需求？" : "Which service language do you need, and are there any interpretation or other communication requirements?")}>{planUi.ask}</button></div>
                 </div>
-                {workspaceDocumentStep === 2 && <section className={`rfq-pricing-control compact-commercial-line ${commercialPriceSettled ? "settled" : "locked-internal"}`}>{commercialPriceSettled ? <><span className="commercial-lock-label"><LockKeyhole size={13} />Final price</span><div className="compact-price-cell final-only"><small>Klook customer price · commission included</small><strong>{quoteCurrency} {quoteAmount}</strong></div><span className="commercial-complete">✓ Both confirmed</span><button className="generate-itinerary-from-pricing" onClick={generateFinalItinerary}><FileText size={14} />Generate Itinerary PDF</button></> : <><span className="commercial-lock-label"><LockKeyhole size={13} />Internal only</span><div className="compact-price-cell budget-reference"><small>Customer total budget</small><strong>{planBudget || "—"}</strong></div><div className="compact-price-cell"><small>Supplier base · {activeSupplierChat?.name ?? "Select supplier"}</small><span><b>{quoteCurrency}</b><input aria-label="Supplier base price" disabled={!activePricingSupplierId} value={supplierBasePrice} onChange={event => { const value = event.target.value.replace(/[^\d,.]/g, ""); setSupplierBasePrices(current => ({ ...current, [activePricingSupplierId]: value })); setSupplierPriceConfirmations(current => ({ ...current, [activePricingSupplierId]: false })); }} placeholder={activePricingSupplierId ? "120,000" : "Select supplier"} /></span><button className={supplierPriceConfirmed ? "confirmed" : "pending-confirmation"} disabled={!activePricingSupplierId || !supplierBasePrice.trim()} onClick={() => setSupplierPriceConfirmations(current => ({ ...current, [activePricingSupplierId]: true }))}>{supplierPriceConfirmed ? "✓ Supplier confirmed" : "Supplier confirm"}</button></div><div className="compact-price-cell"><small>Klook final price · commission included · {activeCommissionRate}%</small><span><b>{quoteCurrency}</b><input aria-label="Klook customer price" value={quoteAmount} readOnly placeholder="148,000" /></span><button className={klookPriceConfirmed ? "confirmed" : "pending-confirmation"} disabled={!quoteAmount.trim()} onClick={() => setKlookPriceConfirmed(true)}>{klookPriceConfirmed ? "✓ Klook confirmed" : "Klook confirm"}</button></div><button className="generate-itinerary-from-pricing" disabled={!supplierPriceConfirmed || !klookPriceConfirmed} onClick={() => { completeCommercialPrice(); generateFinalItinerary(); }}><FileText size={14} />{supplierPriceConfirmed && klookPriceConfirmed ? "Generate Final Itinerary PDF" : "Both confirm first"}</button></>}</section>}
+                {workspaceDocumentStep === 2 && <section className={`rfq-pricing-control compact-commercial-line ${commercialPriceSettled ? "settled" : "locked-internal"}`}>{commercialPriceSettled ? <><span className="commercial-lock-label"><LockKeyhole size={13} />Final price</span><div className="compact-price-cell final-only"><small>Klook customer price · commission included</small><strong>{quoteCurrency} {quoteAmount}</strong></div><span className="commercial-complete">✓ Both confirmed</span><button className="generate-itinerary-from-pricing" onClick={generateFinalItinerary}><FileText size={14} />Generate Itinerary Webpage</button></> : <><span className="commercial-lock-label"><LockKeyhole size={13} />Internal only</span><div className="compact-price-cell budget-reference"><small>Customer total budget</small><strong>{planBudget || "—"}</strong></div><div className="compact-price-cell"><small>Supplier base · {activeSupplierChat?.name ?? "Select supplier"}</small><span><b>{quoteCurrency}</b><input aria-label="Supplier base price" disabled={!activePricingSupplierId} value={supplierBasePrice} onChange={event => { const value = event.target.value.replace(/[^\d,.]/g, ""); setSupplierBasePrices(current => ({ ...current, [activePricingSupplierId]: value })); setSupplierPriceConfirmations(current => ({ ...current, [activePricingSupplierId]: false })); }} placeholder={activePricingSupplierId ? "120,000" : "Select supplier"} /></span><button className={supplierPriceConfirmed ? "confirmed" : "pending-confirmation"} disabled={!activePricingSupplierId || !supplierBasePrice.trim()} onClick={() => setSupplierPriceConfirmations(current => ({ ...current, [activePricingSupplierId]: true }))}>{supplierPriceConfirmed ? "✓ Supplier confirmed" : "Supplier confirm"}</button></div><div className="compact-price-cell"><small>Klook final price · commission included · {activeCommissionRate}%</small><span><b>{quoteCurrency}</b><input aria-label="Klook customer price" value={quoteAmount} readOnly placeholder="148,000" /></span><button className={klookPriceConfirmed ? "confirmed" : "pending-confirmation"} disabled={!quoteAmount.trim()} onClick={() => setKlookPriceConfirmed(true)}>{klookPriceConfirmed ? "✓ Klook confirmed" : "Klook confirm"}</button></div><button className="generate-itinerary-from-pricing" disabled={!supplierPriceConfirmed || !klookPriceConfirmed} onClick={() => { completeCommercialPrice(); generateFinalItinerary(); }}><FileText size={14} />{supplierPriceConfirmed && klookPriceConfirmed ? "Generate Final Itinerary Webpage" : "Both confirm first"}</button></>}</section>}
                 <footer className={supplierChatId ? "hidden-in-supplier-chat" : ""}><span>{locale === "zh-TW" ? "Klook 判斷可詢價時生成" : "Generate when ready"}</span><div className="embedded-plan-footer-actions"><button onClick={() => setQuotePreviewOpen(true)}><FileText size={15} />{planUi.preview}</button><button className="primary generate-rfq-entry" onClick={() => { generateStructuredRfq(); setInquirySelectionMode(true); recordTripEdit(user?.name ?? "Klook Agent", "KLOOK", "Marked the customer plan sufficiently aligned for supplier inquiry based on the conversation"); }}><FileText size={14} />{locale === "zh-TW" ? "生成供應商詢價單" : "Generate Supplier RFQ"}</button></div></footer>
               </section>}
               {quoteWorkspaceOpen && selectedCase && <div className="workspace-vertical-splitter" role="separator" aria-label="Resize worksheet and conversation" aria-orientation="horizontal" onPointerDown={startWorksheetResize}><span /></div>}
 
               {quotePreviewOpen && selectedCase && <div className="quote-preview-backdrop" onMouseDown={() => setQuotePreviewOpen(false)}><section className="quote-preview mobile-pdf-preview" role="dialog" aria-modal="true" aria-labelledby="quote-preview-title" onMouseDown={event => event.stopPropagation()}>
                 <button className="quote-preview-close" onClick={() => setQuotePreviewOpen(false)}><X size={15} /></button>
-                <div className="mobile-pdf-badge"><FileText size={13} />Mobile PDF · Final Itinerary V1</div><small>Customer preview · Internal RFQ and supplier costs hidden</small><h2 id="quote-preview-title">{tripTitle}</h2><p className="quote-preview-subtitle">Final Itinerary · Prepared and priced by Klook Travel Planner</p><p className="quote-preview-introduction">{tripIntroduction}</p>
+                <div className="mobile-pdf-badge"><Globe2 size={13} />Secure mobile webpage · Version 1</div><small>Customer webpage · Internal RFQ and supplier costs hidden</small><h2 id="quote-preview-title">{tripTitle}</h2><p className="quote-preview-subtitle">Live Itinerary · Prepared and priced by Klook Travel Planner</p><p className="quote-preview-introduction">{tripIntroduction}</p>
                 <div className="quote-preview-price"><strong>{quoteCurrency} {quoteAmount || "—"}</strong><span>{quoteBasis === "TOTAL" ? "Total price" : "Price per person"} · {selectedCase.travelers} travelers</span><b>Valid until {quoteValidUntil || "—"}</b></div>
                 <div className="quote-preview-content"><article><span>Itinerary</span><p>{quoteItinerary}</p></article><article><span>Hotel</span><p>{quoteHotel}</p></article><article><span>Includes</span><p>{quoteInclusions}</p></article><article><span>Excludes</span><p>{quoteExclusions}</p></article><article><span>Service terms</span><p>{quoteTerms}</p></article>{quoteAttachments.length > 0 && <article><span>Attachments</span><p>{quoteAttachments.join(" · ")}</p></article>}</div>
-                <div className="quote-preview-actions"><button onClick={() => setQuotePreviewOpen(false)}>{locale === "zh-TW" ? "返回編輯" : "Back to edit"}</button>{tripWorkflowStage === "TRIP_PLAN" && <button className="primary" disabled={sendingSummary || !canCommunicate || !quoteItinerary.trim()} onClick={() => void sendTravelPlanPdf()}><Send size={14} />{sendingSummary ? (locale === "zh-TW" ? "發送中…" : "Sending…") : (locale === "zh-TW" ? "發送旅遊方案 PDF" : "Send Travel Plan PDF")}</button>}{tripWorkflowStage === "KLOOK_FINAL_REVIEW" && <button className="primary" disabled={sendingSummary || !canCommunicate || !quoteAmount.trim() || !quoteValidUntil || !quoteItinerary.trim() || !quoteTerms.trim()} onClick={() => void sendOfficialQuote()}><Send size={14} />{sendingSummary ? "Sending…" : "Send Final Itinerary"}</button>}</div>
+                <div className="quote-preview-actions"><button onClick={() => setQuotePreviewOpen(false)}>{locale === "zh-TW" ? "返回編輯" : "Back to edit"}</button>{tripWorkflowStage === "TRIP_PLAN" && intakeConfirmationStatus !== "WAITING" && <button className="primary" disabled={sendingSummary || !canCommunicate || !quoteItinerary.trim()} onClick={() => void sendTravelPlanPdf()}><Send size={14} />{sendingSummary ? (locale === "zh-TW" ? "發送中…" : "Sending…") : (locale === "zh-TW" ? "發送旅遊方案網頁 URL" : "Send Travel Plan Web URL")}</button>}{tripWorkflowStage === "KLOOK_FINAL_REVIEW" && <button className="primary" disabled={sendingSummary || !canCommunicate || !quoteAmount.trim() || !quoteValidUntil || !quoteItinerary.trim() || !quoteTerms.trim()} onClick={() => void sendOfficialQuote()}><Send size={14} />{sendingSummary ? "Sending…" : "Publish & Send Web URL"}</button>}{(intakeConfirmationStatus === "WAITING" || tripWorkflowStage === "WAITING_CUSTOMER") && <button className="primary" onClick={() => { setQuotePreviewOpen(false); setIntakeConfirmationStatus("CONFIRMED"); if (tripWorkflowStage === "WAITING_CUSTOMER") setTripWorkflowStage("CUSTOMER_CONFIRMED"); setIntakeMessages(current => [...current, intakeMessage(selectedCase.customerName, "CUSTOMER", "I confirm this itinerary webpage version. I can continue replying here if anything changes.")]); recordTripEdit(selectedCase.customerName, "CUSTOMER", "Confirmed itinerary webpage Version 1 from the secure URL"); }}><CheckCircle2 size={14} />Confirm this version</button>}</div>
               </section></div>}
 
               {supervisedSupplierId && selectedCase.assignedSupplierId === supervisedSupplierId && <div className="monitoring-channel-bar"><span><Users size={13} /><b>Three-party monitoring</b><small>{joinedMonitoringTalk ? "Klook joined" : "Observe only"}</small></span><div><button className={monitoringChannel === "CUSTOMER" ? "active" : ""} onClick={() => { setMonitoringChannel("CUSTOMER"); setSupplierChatId(""); }}>Back to customer</button><button className={monitoringChannel === "SUPPLIER" ? "active" : ""} onClick={() => { setMonitoringChannel("SUPPLIER"); enterAnchoredSupplierChat(supervisedSupplierId); }}>Back to supplier</button><button className="join-monitoring-talk" onClick={() => { setMonitoringChannel("THREE_WAY"); setJoinedMonitoringTalk(true); }}>{joinedMonitoringTalk ? "Joined" : "Join talk"}</button></div></div>}
@@ -1071,11 +1071,11 @@ export default function App() {
                       </div>
                     )}
                     <strong>{message.kind === "SUMMARY_TO_CUSTOMER"
-                      ? message.text.startsWith("[TRAVEL_PLAN_PDF]") ? (locale === "zh-TW" ? "Klook 旅遊方案 PDF" : "Klook Travel Plan PDF") : message.text.startsWith("[FINAL_ITINERARY_PDF]") ? (locale === "zh-TW" ? "Klook 最終行程 PDF" : "Klook Final Itinerary PDF") : (locale === "zh-TW" ? "已發送給客戶的行程摘要" : "Trip summary sent to customer")
+                      ? message.text.startsWith("[TRAVEL_PLAN_WEB]") ? (locale === "zh-TW" ? "Klook 旅遊方案網頁" : "Klook Travel Plan Webpage") : message.text.startsWith("[FINAL_ITINERARY_WEB]") ? (locale === "zh-TW" ? "Klook 最終行程網頁" : "Klook Final Itinerary Webpage") : (locale === "zh-TW" ? "已發送給客戶的行程摘要" : "Trip summary sent to customer")
                       : message.kind === "SUMMARY_TO_INTERNAL"
                         ? (locale === "zh-TW" ? `由 ${message.senderName} 發送至內部通訊` : `Sent to internal chat by ${message.senderName}`)
                         : message.senderName === "Klook Trip Assistant" ? <><Bot size={11} />Klook Trip Assistant</> : message.senderName}</strong>
-                    {message.text.includes("_PDF]") ? <div className="whatsapp-pdf-card"><div><FileText size={24} /><span><b>{message.text.match(/filename=([^\n]+)/)?.[1] ?? "Klook_Travel_Plan_V1.pdf"}</b><small>PDF · Mobile optimized · Customer-safe</small></span></div><p>{message.text.startsWith("[TRAVEL_PLAN_PDF]") ? "Please review this Travel Plan PDF and confirm or request changes in WhatsApp." : "Please review this Final Itinerary PDF and confirm this exact version in WhatsApp."}</p><button onClick={() => setQuotePreviewOpen(true)}><Eye size={12} />Open PDF preview</button></div> : <p>{message.text}</p>}
+                    {message.text.includes("_WEB]") ? <div className="whatsapp-pdf-card"><div><Globe2 size={24} /><span><b>{message.text.match(/url=([^\n]+)/)?.[1] ?? "Secure Klook itinerary URL"}</b><small>Responsive webpage · Customer-safe · Versioned</small></span></div><p>Open the itinerary webpage, confirm this version, then continue replying in WhatsApp whenever needed.</p><button onClick={() => setQuotePreviewOpen(true)}><Eye size={12} />Open itinerary webpage</button></div> : <p>{message.text}</p>}
                     <time>{new Date(message.createdAt).toLocaleTimeString()}</time>
                   </article>
                 ))}
