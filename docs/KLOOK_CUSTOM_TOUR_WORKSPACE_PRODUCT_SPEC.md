@@ -116,7 +116,7 @@ Workspace 用一份持续更新的结构化工作文档连接游客需求、供�
 - Assign / Cancel assign；
 - 监控入口。
 
-Assign 按钮必须根据当前供应商的双向价格确认和 PDF 阶段单独计算，不能使用全局布尔值解锁所有供应商。
+Assign 按钮必须根据当前供应商的双向价格确认和正式行程网页阶段单独计算，不能使用全局布尔值解锁所有供应商。
 
 ## 4. 游客需求收集与 AI Intake
 
@@ -126,18 +126,15 @@ Assign 按钮必须根据当前供应商的双向价格确认和 PDF 阶段单�
 
 ### 4.2 AI Intake Agent
 
-AI Intake 按顺序一次问一个问题，并把答案写入上方 Travel Plan：
+第一阶段的 AI Intake 只按顺序确认五个基础事实，并把答案写入上方 Travel Plan：
 
 1. 目的地；
-2. 日期和天数；
-3. 出发地与接送点；
-4. 成人、儿童人数和儿童年龄；
-5. 整团总预算、币种和包含范围；
-6. 旅行风格与节奏；
-7. 酒店；
-8. 交通；
-9. 导游与活动；
-10. 特殊需求。
+2. 旅客人数，包括成人和儿童；
+3. 旅行天数；
+4. 交通方式；
+5. 酒店由游客自行安排，还是由 Klook 安排。
+
+第一阶段不询问或展示价格、预算、付款承诺、佣金、报价有效期或供应商信息。预算与其他细节可以在后续询价准备阶段由 Klook 内部补充，但不得进入游客的基础需求确认网页。
 
 AI 只能使用游客可见会话提取需求，不得读取供应商私聊、供应商底价或内部消息。员工可暂停、恢复和人工接管。
 
@@ -147,22 +144,15 @@ AI 只能使用游客可见会话提取需求，不得读取供应商私聊、�
 
 ## 5. Travel Plan
 
-Travel Plan 是固定结构，未知内容保持为空并通过颜色表达状态，而不是隐藏字段。主要字段包括：
+第一阶段 Travel Plan 是简单固定结构，只显示：
 
-- Destination & dates；
-- Travelers & pace；
-- Total trip budget；
-- Hotel；
-- Daily itinerary；
-- Special requirements；
-- Language & communication。
+- Destination；
+- Traveler count；
+- Trip length；
+- Transport；
+- Hotel arrangement owner。
 
-总预算为醒目的单行结构。其可见性有两种状态：
-
-- `Klook only`；
-- `Shown to supplier`。
-
-Klook 可以预览移动端友好的 Travel Plan Webpage，并通过游客原有 WhatsApp / IM 会话发送安全 URL。游客在网页上确认当前版本后，仍可在 IM 中继续自然语言回复或提出修改，不应要求游客按员工式流程填写正式确认表。
+该区域不放说明性提示、预算可见性控件或报价元素。Klook 可以预览移动端友好的 Requirement Confirmation Webpage，并通过游客原有 WhatsApp / IM 会话发送安全 URL。网页只呈现上述五项，明确说明这不是价格或付款承诺。游客确认后仍可在 IM 中继续自然语言回复或提出修改。
 
 ## 6. Supplier RFQ 与比价
 
