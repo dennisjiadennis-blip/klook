@@ -564,8 +564,8 @@ button:disabled { cursor: not-allowed; opacity: .5; }
 .supplier-card.active-supplier-chat button:not(.assign-now):not(.send-ranked-inquiry):not(.supplier-rfq-open):not(.supplier-rfq-assign) { color: white; border-color: #5b646b; background: #292f34; }
 .supplier-chat-button { display: inline-flex !important; align-items: center; gap: 3px; color: #24558a; border-color: #a9c8e3; background: #eef6ff; }
 .simple-supplier-list { padding-bottom: 10px; }
-.supplier-card-toolbar { margin-top: 8px; display: grid; grid-template-columns: repeat(4,minmax(0,1fr)); gap: 3px; }
-.supplier-card-toolbar button { min-width: 0; min-height: 28px; padding: 3px 2px; display: inline-flex; align-items: center; justify-content: center; gap: 2px; overflow: hidden; color: #294c60; border-color: #b8c8d0; background: #f7fafb; text-overflow: ellipsis; white-space: nowrap; font-size: 6px; font-weight: 850; }
+.supplier-card-toolbar { margin-top: 8px; display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 5px; }
+.supplier-card-toolbar button { min-width: 0; min-height: 30px; padding: 4px 5px; display: inline-flex; align-items: center; justify-content: center; gap: 3px; overflow: hidden; color: #294c60; border-color: #b8c8d0; background: #f7fafb; text-overflow: ellipsis; white-space: nowrap; font-size: 7px; font-weight: 850; }
 .supplier-card-toolbar button:nth-child(3) { color: #fff; border-color: #28639a; background: #28639a; }
 .supplier-card-toolbar button:last-child { color: #fff; border-color: #17352a; background: #17352a; }
 .supplier-card-toolbar button:disabled { color: #89949a; border-color: #d4dadd; background: #eef1f2; opacity: 1; }
