@@ -31,7 +31,7 @@ function waitingTime(startAt: string | undefined, now: number) {
   return [Math.floor(seconds / 3600), Math.floor((seconds % 3600) / 60), seconds % 60].map(value => String(value).padStart(2, "0")).join(":");
 }
 
-export function CustomerList({ cases, suppliers, selectedCaseId, supervisedSupplierId, priorities, analyzing, now, commercialLocked, commercialTargetCaseId, anchorSupplierId, eligibleAnchorCaseIds, currentUserId, supplierColor, onSelect, onPrioritize, onClaim, onRelease, onExitSupervision }: Props) {
+export function CustomerList({ cases, suppliers, selectedCaseId, supervisedSupplierId, priorities, analyzing, now, commercialLocked, commercialTargetCaseId, currentUserId, supplierColor, onSelect, onPrioritize, onClaim, onRelease, onExitSupervision }: Props) {
   const [completedOpen, setCompletedOpen] = React.useState(false);
   const cardRefs = React.useRef(new Map<string, HTMLElement>());
   const previousPositions = React.useRef(new Map<string, DOMRect>());
@@ -74,14 +74,11 @@ export function CustomerList({ cases, suppliers, selectedCaseId, supervisedSuppl
     const fresh = !item.assignedSupplierId && item.contactState !== "PUBLIC_POOL";
     const supervised = Boolean(supervisedSupplierId && item.assignedSupplierId === supervisedSupplierId);
     const ownedByCurrentUser = Boolean(item.claimedByUserId && item.claimedByUserId === currentUserId);
-    const eligibleSupplierAnchor = !anchorSupplierId || eligibleAnchorCaseIds.includes(item.id);
-    const cardLocked = commercialLocked || !eligibleSupplierAnchor;
-    return <article ref={element => { if (element) cardRefs.current.set(item.id, element); else cardRefs.current.delete(item.id); }} aria-disabled={cardLocked} key={item.id} className={`customer-card priority-card ${item.id === selectedCaseId ? "selected" : ""} ${item.assignedSupplierId ? "assigned" : ""} ${fresh ? "new-unassigned" : ""} ${supervised ? "supervised-customer" : ""} ${commercialLocked ? "commercial-locked" : ""} ${commercialLocked && item.id === commercialTargetCaseId ? "commercial-target" : ""} ${anchorSupplierId ? eligibleSupplierAnchor ? "supplier-anchor-eligible" : "supplier-anchor-disabled" : ""}`} style={item.assignedSupplierId ? { "--supplier-color": supplierColor(item.assignedSupplierId) } as CSSProperties : undefined} onClick={() => { if (!cardLocked) onSelect(item.id); }}>
+    return <article ref={element => { if (element) cardRefs.current.set(item.id, element); else cardRefs.current.delete(item.id); }} key={item.id} className={`customer-card priority-card ${item.id === selectedCaseId ? "selected" : ""} ${item.assignedSupplierId ? "assigned" : ""} ${fresh ? "new-unassigned" : ""} ${supervised ? "supervised-customer" : ""} ${commercialLocked ? "commercial-locked" : ""} ${commercialLocked && item.id === commercialTargetCaseId ? "commercial-target" : ""}`} style={item.assignedSupplierId ? { "--supplier-color": supplierColor(item.assignedSupplierId) } as CSSProperties : undefined} onClick={() => onSelect(item.id)}>
       <div className="card-row"><strong className="customer-name">{fresh && <i className="new-customer-pulse" />}<span className="customer-name-text">{item.customerName}</span></strong>{item.urgent && <AlertTriangle size={14} />}</div>
       {priority && <div className={`priority-badge ${priority.level.toLowerCase()}`}><Sparkles size={10} />{priority.level === "HIGH" ? "High priority" : priority.level === "MEDIUM" ? "Priority" : "Normal"}<b>{priority.score}</b></div>}
       <div className="customer-facts"><span>{item.destination}</span><span>{item.language}</span><span>{item.channel}</span></div>
       <div className="priority-reason">{priority?.reasons.slice(0, 2).join(" · ") ?? "Waiting for AI priority"}</div>
-      {anchorSupplierId && <div className="supplier-anchor-status">{eligibleSupplierAnchor ? "✓ Related · click to discuss" : "Not related to this supplier"}</div>}
       <div className={`card-claim-control ${item.claimedByUserId ? "claimed" : "unclaimed"}`}>
         {item.claimedByUserId ? <span><LockKeyhole size={11} /><small>Claimed by</small><b>{item.claimedByUserName}</b></span> : <span><UnlockKeyhole size={11} /><small>Waiting time</small><b>{waitingTime(item.connectedAt ?? item.lastActivity, now)}</b></span>}
         {ownedByCurrentUser ? <button onClick={event => { event.stopPropagation(); onRelease(item.id); }}>Release</button> : !item.claimedByUserId ? <button className="claim-card-action" onClick={event => { event.stopPropagation(); onClaim(item.id); }}>Claim</button> : <em>Monitor only</em>}
