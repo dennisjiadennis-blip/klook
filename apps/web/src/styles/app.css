@@ -557,6 +557,35 @@ button:disabled { cursor: not-allowed; opacity: .5; }
 .supplier-card.active-supplier-chat button:not(.assign-now):not(.send-ranked-inquiry) { color: white; border-color: #5b646b; background: #292f34; }
 .supplier-chat-button { display: inline-flex !important; align-items: center; gap: 3px; color: #24558a; border-color: #a9c8e3; background: #eef6ff; }
 .simple-supplier-list { padding-bottom: 10px; }
+.supplier-rfq-task-stack { margin-top: 9px; padding-top: 8px; display: grid; gap: 5px; border-top: 1px solid #dce4e0; }
+.supplier-rfq-task-stack > small { color: #6d7c75; font-size: 7px; font-weight: 900; letter-spacing: .08em; text-transform: uppercase; }
+.supplier-rfq-task-stack > button { width: 100%; min-height: 42px; padding: 6px 7px; display: grid; grid-template-columns: auto minmax(0,1fr) auto; align-items: center; gap: 6px; border-color: #cad9d2; background: #f4f8f6; text-align: left; }
+.supplier-rfq-task-stack > button:hover,.supplier-rfq-task-stack > button.active { color: white; border-color: #17352a; background: #17352a; }
+.supplier-rfq-task-stack > button span { min-width: 0; display: grid; gap: 2px; }
+.supplier-rfq-task-stack > button span strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 8px; }
+.supplier-rfq-task-stack > button span small { color: #718078; font-size: 6px; }
+.supplier-rfq-task-stack > button:hover span small,.supplier-rfq-task-stack > button.active span small { color: #c6d8d0; }
+.supplier-rfq-task-stack > button > b { border-radius: 999px; padding: 3px 5px; color: white; background: #ff5b19; font-size: 6px; }
+.supplier-card.active-supplier-chat .supplier-rfq-task-stack { border-top-color: #46534d; }
+.supplier-card.active-supplier-chat .supplier-rfq-task-stack > small { color: #b9c8c1; }
+
+.customer-rfq-comparison { flex: none; border-top: 4px solid #17352a; border-bottom: 1px solid #9eb4c5; background: #f4f7f5; }
+.customer-rfq-comparison > header { min-height: 42px; padding: 6px 12px; display: flex; align-items: center; justify-content: space-between; gap: 10px; background: #e8efeb; }
+.customer-rfq-comparison > header > span { display: flex; align-items: center; gap: 6px; }
+.customer-rfq-comparison > header strong { font-size: 9px; }
+.customer-rfq-comparison > header small { color: #66766e; font-size: 7px; }
+.customer-rfq-comparison > header > b { border-radius: 999px; padding: 4px 7px; color: white; background: #17352a; font-size: 7px; }
+.customer-rfq-comparison > div { padding: 8px 10px; display: grid; grid-template-columns: repeat(auto-fit,minmax(190px,1fr)); gap: 8px; }
+.customer-rfq-comparison article { min-width: 0; padding: 8px; display: grid; gap: 7px; border: 1px solid #cbd8d1; border-radius: 9px; background: white; }
+.customer-rfq-comparison article > span { display: flex; align-items: center; gap: 5px; }
+.customer-rfq-comparison article > span strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 9px; }
+.customer-rfq-comparison dl { margin: 0; display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 5px; }
+.customer-rfq-comparison dl div { min-width: 0; }
+.customer-rfq-comparison dt { color: #77847e; font-size: 6px; }
+.customer-rfq-comparison dd { margin: 2px 0 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 8px; font-weight: 850; }
+.customer-rfq-comparison article > div:last-child { display: grid; grid-template-columns: minmax(0,1fr) auto; gap: 5px; }
+.customer-rfq-comparison article button { min-height: 30px; display: inline-flex; align-items: center; justify-content: center; gap: 4px; font-size: 7px; font-weight: 850; }
+.customer-rfq-comparison .assign-from-comparison:not(:disabled) { color: white; border-color: #147744; background: #147744; }
 .simple-supplier-actions { margin-top: 10px; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 5px; }
 .simple-supplier-actions button { min-width: 0; height: 31px; padding: 0 5px; display: inline-flex; align-items: center; justify-content: center; gap: 3px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 8px; }
 .simple-supplier-actions .assign-now { color: white; border-color: #176b45; background: #176b45; }

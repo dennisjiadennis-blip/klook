@@ -1,5 +1,5 @@
 import React from "react";
-import { Check, ChevronRight, MessageCircle, Search, Send, Sparkles, X } from "lucide-react";
+import { Check, ChevronRight, FileText, MessageCircle, Search, Send, Sparkles, X } from "lucide-react";
 import type { CSSProperties } from "react";
 import type { Supplier, TourCase } from "@klook/shared";
 import type { SupplierMatch } from "../features/rfq/types";
@@ -18,18 +18,21 @@ interface Props {
   readSupplierIds: string[];
   assignmentRecords: Array<{ supplierId: string; caseId: string; customerName: string; assignedAt: string; inquiryText: string }>;
   inquiredSupplierIds: string[];
+  inquiryTasksBySupplier: Record<string, Array<{ caseId: string; customerName: string; inquiryId: string; unread: boolean }>>;
   activeSupplierId: string;
+  activeInquiryCaseId: string;
   assignedSupplierId?: string;
   supervisedSupplierId: string;
   supplierColor: (id?: string) => string;
   onAnalyze: () => void;
   onSupervise: (supplierId: string) => void;
   onChat: (supplierId: string) => void;
+  onOpenInquiry: (supplierId: string, caseId: string) => void;
   onInquiry: (supplierId: string) => void;
   onAssign: (supplierId: string) => void;
 }
 
-export function SupplierHub({ suppliers, cases, matches, matching, inquiryMode, canContact, canAssign, priceConfirmedSupplierId, commissionRateForSupplier, onCommissionRateChange, readSupplierIds, assignmentRecords, inquiredSupplierIds, activeSupplierId, assignedSupplierId, supervisedSupplierId, supplierColor, onAnalyze, onSupervise, onChat, onInquiry, onAssign }: Props) {
+export function SupplierHub({ suppliers, cases, matches, matching, inquiryMode, canContact, canAssign, priceConfirmedSupplierId, commissionRateForSupplier, onCommissionRateChange, readSupplierIds, assignmentRecords, inquiredSupplierIds, inquiryTasksBySupplier, activeSupplierId, activeInquiryCaseId, assignedSupplierId, supervisedSupplierId, supplierColor, onAnalyze, onSupervise, onChat, onOpenInquiry, onInquiry, onAssign }: Props) {
   const [searchOpen, setSearchOpen] = React.useState(false);
   const [query, setQuery] = React.useState("");
   const [detailSupplierId, setDetailSupplierId] = React.useState("");
@@ -86,10 +89,19 @@ export function SupplierHub({ suppliers, cases, matches, matching, inquiryMode, 
         const unread = readSupplierIds.includes(supplier.id) || activeChat ? 0 : cases.filter(item => item.assignedSupplierId === supplier.id).reduce((total, item) => total + (item.commercialUnread ?? 0), 0);
         const assignedLast24h = assignmentRecords.filter(record => record.supplierId === supplier.id && Date.now() - new Date(record.assignedAt).getTime() <= 86_400_000).length;
         const inquirySent = inquiredSupplierIds.includes(supplier.id);
+        const inquiryTasks = inquiryTasksBySupplier[supplier.id] ?? [];
         const openSupplier = () => onChat(supplier.id);
         return <article key={supplier.id} ref={element => { if (element) cardRefs.current.set(supplier.id, element); else cardRefs.current.delete(supplier.id); }} role="button" tabIndex={0} onClick={openSupplier} onKeyDown={event => event.key === "Enter" && openSupplier()} className={`supplier-card match-card supplier-chat-entry ${assigned ? "assigned-now" : ""} ${inquiryMode ? "inquiry-mode-card" : ""} ${activeChat ? "active-supplier-chat" : ""}`} style={{ "--supplier-color": supplierColor(supplier.id) } as CSSProperties}>
           <div className="card-row"><div className="supplier-card-identity"><strong>{supplier.name}</strong><span className="supplier-identity-id">ID · {supplier.id.toUpperCase()}</span></div><div className="supplier-card-badges">{unread > 0 && <span className="supplier-unread"><MessageCircle size={10} />{unread}</span>}{assigned ? <span className="assigned-label"><Check size={10} />Assigned</span> : match && <span className="match-score">{match.score}%</span>}</div></div>
           <div className="muted one-line">{supplier.regions.join(" · ")} · {supplier.languages.join(" · ")}</div>
+          {inquiryTasks.length > 0 && <section className="supplier-rfq-task-stack" aria-label={`${supplier.name} customer inquiry tasks`}>
+            <small>Customer RFQ tasks</small>
+            {inquiryTasks.map(task => <button key={`${supplier.id}-${task.inquiryId}`} className={activeSupplierId === supplier.id && task.caseId === activeInquiryCaseId ? "active" : ""} onClick={event => { event.stopPropagation(); onOpenInquiry(supplier.id, task.caseId); }}>
+              <FileText size={12} />
+              <span><strong>{task.customerName}</strong><small>询价单 · Klook ↔ supplier private</small></span>
+              {task.unread && <b>NEW</b>}
+            </button>)}
+          </section>}
           {match && <div className="match-reasons">{match.reasons.slice(0, 3).map(reason => <span key={reason}><Check size={10} />{reason}</span>)}</div>}
           <div className="supplier-card-all-actions">
             <button className="ranked-details" onClick={event => { event.stopPropagation(); setDetailSupplierId(supplier.id); }}>Details <ChevronRight size={12} /></button>
