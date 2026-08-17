@@ -563,7 +563,8 @@ button:disabled { cursor: not-allowed; opacity: .5; }
 .supplier-card.active-supplier-chat .inquiry-sent-status { color: #d7f5e3; background: rgba(44,164,99,.24); }
 .supplier-card.active-supplier-chat button:not(.assign-now):not(.send-ranked-inquiry):not(.supplier-rfq-open):not(.supplier-rfq-assign) { color: white; border-color: #5b646b; background: #292f34; }
 .supplier-chat-button { display: inline-flex !important; align-items: center; gap: 3px; color: #24558a; border-color: #a9c8e3; background: #eef6ff; }
-.simple-supplier-list { padding-bottom: 10px; }
+.simple-supplier-list { padding: 10px 8px 18px; background: #263b46; }
+.simple-supplier-list > .recommendation-header { margin: -4px 0 12px; }
 .supplier-card-toolbar { margin-top: 8px; display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 5px; }
 .supplier-card-toolbar button { min-width: 0; min-height: 30px; padding: 4px 5px; display: inline-flex; align-items: center; justify-content: center; gap: 3px; overflow: hidden; color: #294c60; border-color: #b8c8d0; background: #f7fafb; text-overflow: ellipsis; white-space: nowrap; font-size: 7px; font-weight: 850; }
 .supplier-card-toolbar button:nth-child(3) { color: #fff; border-color: #28639a; background: #28639a; }
@@ -571,7 +572,7 @@ button:disabled { cursor: not-allowed; opacity: .5; }
 .supplier-card-toolbar button:disabled { color: #89949a; border-color: #d4dadd; background: #eef1f2; opacity: 1; }
 .supplier-card.active-supplier-chat .supplier-card-toolbar button { color: #eaf0f3; border-color: #57646b; background: #2b3439; }
 .supplier-card.active-supplier-chat .supplier-card-toolbar button:nth-child(3) { border-color: #4283ba; background: #28639a; }
-.supplier-card.active-supplier-chat .supplier-card-toolbar button:last-child { border-color: var(--klook-orange); background: var(--klook-orange); }
+.supplier-card.active-supplier-chat .supplier-card-toolbar button:last-child { color: #17252d; border-color: #fff; background: #fff; box-shadow: 0 0 0 2px rgba(255,255,255,.2); }
 .supplier-rfq-task-stack { margin-top: 9px; padding-top: 8px; display: grid; gap: 5px; border-top: 1px solid #dce4e0; }
 .supplier-rfq-task-stack > small { color: #6d7c75; font-size: 7px; font-weight: 900; letter-spacing: .08em; text-transform: uppercase; }
 .supplier-rfq-task { display: grid; grid-template-columns: minmax(0,1fr) 48px; gap: 5px; border: 2px solid var(--klook-orange); border-radius: 9px; padding: 5px; background: var(--klook-orange) !important; box-shadow: 0 5px 14px rgba(255,91,0,.26); }
@@ -591,10 +592,10 @@ button:disabled { cursor: not-allowed; opacity: .5; }
 .supplier-card.active-supplier-chat .supplier-rfq-task-stack { border-top-color: #46534d; }
 .supplier-card.active-supplier-chat .supplier-rfq-task-stack > small { color: #b9c8c1; }
 
-.simple-supplier-list > .supplier-card { margin-bottom: 12px; border: 2px solid #bccbc4; border-left: 6px solid var(--supplier-color); background: #fff; box-shadow: 0 7px 18px rgba(30,52,43,.12); }
+.simple-supplier-list > .supplier-card { margin-bottom: 16px; border: 3px solid #d4dfda; border-left: 7px solid var(--supplier-color); background: #fff; box-shadow: 0 8px 20px rgba(4,14,19,.32); }
 .simple-supplier-list > .supplier-card:nth-of-type(even) { background: #f2f7f4; }
 .simple-supplier-list > .supplier-card:hover { border-color: #7fa08f; border-left-color: var(--supplier-color); box-shadow: 0 10px 24px rgba(30,52,43,.17); }
-.simple-supplier-list > .supplier-card.active-supplier-chat { border-color: #15191d; border-left-color: var(--klook-orange); background: #15191d; }
+.simple-supplier-list > .supplier-card.active-supplier-chat { border-color: #0e1418; border-left-color: var(--klook-orange); background: #15191d; box-shadow: 0 0 0 2px #526a76, 0 12px 26px rgba(0,0,0,.42); }
 
 .customer-rfq-comparison { flex: none; border-top: 4px solid #17352a; border-bottom: 1px solid #9eb4c5; background: #f4f7f5; }
 .customer-rfq-comparison > header { min-height: 42px; padding: 6px 12px; display: flex; align-items: center; justify-content: space-between; gap: 10px; background: #e8efeb; }
