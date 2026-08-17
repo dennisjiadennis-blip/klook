@@ -272,6 +272,9 @@ export default function App() {
   const selectedCaseQuoteSuppliers = selectedCase
     ? suppliers.filter(supplier => (supplierInquiries[supplier.id] ?? []).some(inquiry => inquiry.caseId === selectedCase.id) && (!selectedCase.assignedSupplierId || selectedCase.assignedSupplierId === supplier.id))
     : [];
+  const comparisonSupplier = selectedCaseQuoteSuppliers.find(supplier => supplier.id === pricingComparisonSupplierId) ?? selectedCaseQuoteSuppliers[0];
+  const comparisonPriceKey = comparisonSupplier && selectedCase ? `${comparisonSupplier.id}:${selectedCase.id}` : "";
+  const comparisonSupplierPrice = comparisonPriceKey ? supplierBasePrices[comparisonPriceKey] ?? "" : "";
   const activePricingSupplierId = pricingComparisonSupplierId || supplierChatId || pendingSupplierId;
   const activePriceKey = `${activePricingSupplierId}:${selectedCaseId}`;
   const supplierBasePrice = supplierBasePrices[activePriceKey] ?? "";
@@ -1075,12 +1078,11 @@ export default function App() {
                 <footer className={supplierChatId ? "hidden-in-supplier-chat" : ""}><span /><div className="embedded-plan-footer-actions"><button onClick={() => setQuotePreviewOpen(true)}><FileText size={15} />{planUi.preview}</button><button className="primary generate-rfq-entry" onClick={() => { generateStructuredRfq(); setInquirySelectionMode(true); recordTripEdit(user?.name ?? "Klook Agent", "KLOOK", "Marked the customer plan sufficiently aligned for supplier inquiry based on the conversation"); }}><FileText size={14} />{locale === "zh-TW" ? "生成供應商詢價單" : "Generate Supplier RFQ"}</button></div></footer>
               </section>}
               {quoteWorkspaceOpen && selectedCase && !activeSupplierChat && selectedCaseQuoteSuppliers.length > 0 && <section className="customer-rfq-comparison" data-visibility="klook-only">
-                <header><span><LockKeyhole size={14} /><strong>{selectedCase.customerName} · Supplier quote comparison</strong><small>Klook only · never sent to customer IM or supplier workspaces</small></span><b>{selectedCaseQuoteSuppliers.length} suppliers</b></header>
-                <div>{selectedCaseQuoteSuppliers.map((supplier, index) => { const key = `${supplier.id}:${selectedCase.id}`; const base = supplierBasePrices[key] ?? ""; const numericBase = Number(base.replaceAll(",", "")); const rate = commissionRates[key] ?? 20; const customerPrice = Number.isFinite(numericBase) && numericBase > 0 ? Math.round(numericBase * (1 + rate / 100)).toLocaleString() : "Waiting for quote"; return <article key={`${supplier.id}-${base}-${customerPrice}`} className="airport-quote-flip-card" style={{ "--flip-order": index } as CSSProperties}>
-                  <span><i className={`presence-dot ${supplier.online ? "online" : ""}`} /><strong>{supplier.name}</strong></span>
-                  <dl><div><dt>Supplier base</dt><dd>{base ? `${quoteCurrency} ${base}` : "Not submitted"}</dd></div><div><dt>Klook customer price</dt><dd>{base ? `${quoteCurrency} ${customerPrice}` : customerPrice}</dd></div><div><dt>Commission</dt><dd>{rate}%</dd></div></dl>
-                  <div><button onClick={() => enterAnchoredSupplierChat(supplier.id, selectedCase.id)}><MessageCircle size={12} />Open private RFQ</button><button className="assign-from-comparison" disabled={commercialSettledSupplierId !== supplier.id || !["WAITING_CUSTOMER", "CUSTOMER_CONFIRMED", "ASSIGNED"].includes(tripWorkflowStage)} onClick={() => requestAssignment(supplier.id)}>Assign</button></div>
-                </article>; })}</div>
+                <header><span><LockKeyhole size={14} /><strong>{selectedCase.customerName} · Supplier quote comparison</strong><small>Klook employees only · hidden from customer, every supplier and three-party conversations</small></span><b>KLOOK ONLY</b></header>
+                <div className="single-price-comparison">
+                  <div key={`${comparisonSupplier?.id}-${comparisonSupplierPrice}`} className="comparison-price-flap"><small>{comparisonSupplier?.name ?? "Select supplier"}</small><strong>{comparisonSupplierPrice ? `${quoteCurrency} ${comparisonSupplierPrice}` : "Waiting for quote"}</strong></div>
+                  <nav aria-label="Choose supplier quote">{selectedCaseQuoteSuppliers.map(supplier => <button key={supplier.id} className={comparisonSupplier?.id === supplier.id ? "active" : ""} onClick={() => setPricingComparisonSupplierIdState(supplier.id)}><i className={`presence-dot ${supplier.online ? "online" : ""}`} />{supplier.name}</button>)}</nav>
+                </div>
               </section>}
               {quoteWorkspaceOpen && selectedCase && <div className="workspace-vertical-splitter" role="separator" aria-label="Resize worksheet and conversation" aria-orientation="horizontal" onPointerDown={startWorksheetResize}><span /></div>}
 
