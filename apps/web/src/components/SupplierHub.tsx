@@ -86,32 +86,33 @@ export function SupplierHub({ suppliers, cases, matches, matching, inquiryMode, 
         const match = matchById.get(supplier.id);
         const assigned = assignedSupplierId === supplier.id;
         const activeChat = activeSupplierId === supplier.id;
-        const unread = readSupplierIds.includes(supplier.id) || activeChat ? 0 : cases.filter(item => item.assignedSupplierId === supplier.id).reduce((total, item) => total + (item.commercialUnread ?? 0), 0);
+        const conversationUnread = readSupplierIds.includes(supplier.id) || activeChat ? 0 : cases.filter(item => item.assignedSupplierId === supplier.id).reduce((total, item) => total + (item.commercialUnread ?? 0), 0);
         const assignedLast24h = assignmentRecords.filter(record => record.supplierId === supplier.id && Date.now() - new Date(record.assignedAt).getTime() <= 86_400_000).length;
         const inquirySent = inquiredSupplierIds.includes(supplier.id);
         const inquiryTasks = inquiryTasksBySupplier[supplier.id] ?? [];
+        const unread = conversationUnread + inquiryTasks.filter(task => task.unread).length;
         const openSupplier = () => onChat(supplier.id);
         return <article key={supplier.id} ref={element => { if (element) cardRefs.current.set(supplier.id, element); else cardRefs.current.delete(supplier.id); }} role="button" tabIndex={0} onClick={openSupplier} onKeyDown={event => event.key === "Enter" && openSupplier()} className={`supplier-card match-card supplier-chat-entry ${assigned ? "assigned-now" : ""} ${inquiryMode ? "inquiry-mode-card" : ""} ${activeChat ? "active-supplier-chat" : ""}`} style={{ "--supplier-color": supplierColor(supplier.id) } as CSSProperties}>
           <div className="card-row"><div className="supplier-card-identity"><strong>{supplier.name}</strong><span className="supplier-identity-id">ID · {supplier.id.toUpperCase()}</span></div><div className="supplier-card-badges">{unread > 0 && <span className="supplier-unread"><MessageCircle size={10} />{unread}</span>}{assigned ? <span className="assigned-label"><Check size={10} />Assigned</span> : match && <span className="match-score">{match.score}%</span>}</div></div>
           <div className="muted one-line">{supplier.regions.join(" · ")} · {supplier.languages.join(" · ")}</div>
+          <div className="supplier-card-toolbar" aria-label={`${supplier.name} actions`}>
+            <button onClick={event => { event.stopPropagation(); setDetailSupplierId(supplier.id); }}>Details</button>
+            <button disabled={!assigned} title={!assigned ? "Available after assignment" : "Monitor assigned service"} className={supervisedSupplierId === supplier.id ? "supervising-button" : ""} onClick={event => { event.stopPropagation(); if (assigned) onSupervise(supplier.id); }}>{supervisedSupplierId === supplier.id ? "Supervising" : "Supervise"}</button>
+            {inquirySent ? <button disabled className="inquiry-already-sent"><Check size={9} />Inquired</button> : <button disabled={!canContact} onClick={event => { event.stopPropagation(); onInquiry(supplier.id); }}><Send size={9} />Inquiry</button>}
+            <button onClick={event => { event.stopPropagation(); onChat(supplier.id); }}><MessageCircle size={9} />Private chat</button>
+          </div>
           {inquiryTasks.length > 0 && <section className="supplier-rfq-task-stack" aria-label={`${supplier.name} customer inquiry tasks`}>
             <small>Customer RFQ tasks</small>
-            {inquiryTasks.map(task => { const taskActive = activeSupplierId === supplier.id && task.caseId === activeInquiryCaseId; return <div className={`supplier-rfq-task ${taskActive ? "active" : ""}`} key={`${supplier.id}-${task.inquiryId}`}>
+            {inquiryTasks.map(task => { const taskActive = activeSupplierId === supplier.id && task.caseId === activeInquiryCaseId; return <div className={`supplier-rfq-task ${task.unread ? "unread" : "read"} ${taskActive ? "active" : ""}`} key={`${supplier.id}-${task.inquiryId}`}>
               <button className="supplier-rfq-open" onClick={event => { event.stopPropagation(); onOpenInquiry(supplier.id, task.caseId); }}>
                 <FileText size={12} />
                 <span><strong>{task.customerName}</strong><small>询价单 · Klook ↔ supplier private</small></span>
                 {task.unread && <b>NEW</b>}
               </button>
-              <button className="supplier-rfq-assign" disabled={!taskActive || !canAssign(supplier.id) || Boolean(assignedSupplierId && !assigned)} title={!taskActive ? "Open this RFQ before assigning" : !canAssign(supplier.id) ? "Both prices must be confirmed and the itinerary sent first" : "Assign this business to this supplier"} onClick={event => { event.stopPropagation(); onAssign(supplier.id); }}>Assign</button>
+              <button className={`supplier-rfq-assign ${assigned ? "assigned" : ""}`} disabled={assigned || !taskActive || !canAssign(supplier.id) || Boolean(assignedSupplierId && !assigned)} title={assigned ? "Assigned to this supplier" : !taskActive ? "Open this RFQ before assigning" : !canAssign(supplier.id) ? "Both prices must be confirmed and the itinerary sent first" : "Assign this business to this supplier"} onClick={event => { event.stopPropagation(); onAssign(supplier.id); }}>{assigned ? <Check size={14} /> : "Assign"}</button>
             </div>; })}
           </section>}
           {match && <div className="match-reasons">{match.reasons.slice(0, 3).map(reason => <span key={reason}><Check size={10} />{reason}</span>)}</div>}
-          <div className="supplier-card-all-actions">
-            <button className="ranked-details" onClick={event => { event.stopPropagation(); setDetailSupplierId(supplier.id); }}>Details <ChevronRight size={12} /></button>
-            <button disabled={!assigned} title={!assigned ? "Assign this supplier before supervision" : "Monitor assigned service delivery"} className={supervisedSupplierId === supplier.id ? "supervising-button" : ""} onClick={event => { event.stopPropagation(); if (assigned) onSupervise(supplier.id); }}>{supervisedSupplierId === supplier.id ? "Supervising" : "Supervise"}</button>
-            {inquirySent ? <button disabled className="send-ranked-inquiry inquiry-already-sent"><Check size={12} />已询价</button> : <button disabled={!canContact} className="send-ranked-inquiry" onClick={event => { event.stopPropagation(); onInquiry(supplier.id); }}><Send size={12} />询价</button>}
-            <button className={assigned ? "cancel-assignment" : "assign-now"} title={!assigned && !canAssign(supplier.id) ? (priceConfirmedSupplierId !== supplier.id ? "Supplier and Klook must both confirm this price first" : "Complete and send the final itinerary before assignment") : undefined} disabled={!canContact || (!assigned && !canAssign(supplier.id)) || Boolean(assignedSupplierId && !assigned)} onClick={event => { event.stopPropagation(); onAssign(supplier.id); }}>{assigned ? "Cancel assign" : canAssign(supplier.id) ? "Assign" : "Assign（待解锁）"}</button>
-          </div>
           <div className="assignment-24h"><span>Assigned in last 24h</span><b>{assignedLast24h}</b></div>
         </article>;
       })}
