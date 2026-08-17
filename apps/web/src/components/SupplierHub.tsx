@@ -96,11 +96,14 @@ export function SupplierHub({ suppliers, cases, matches, matching, inquiryMode, 
           <div className="muted one-line">{supplier.regions.join(" · ")} · {supplier.languages.join(" · ")}</div>
           {inquiryTasks.length > 0 && <section className="supplier-rfq-task-stack" aria-label={`${supplier.name} customer inquiry tasks`}>
             <small>Customer RFQ tasks</small>
-            {inquiryTasks.map(task => <button key={`${supplier.id}-${task.inquiryId}`} className={activeSupplierId === supplier.id && task.caseId === activeInquiryCaseId ? "active" : ""} onClick={event => { event.stopPropagation(); onOpenInquiry(supplier.id, task.caseId); }}>
-              <FileText size={12} />
-              <span><strong>{task.customerName}</strong><small>询价单 · Klook ↔ supplier private</small></span>
-              {task.unread && <b>NEW</b>}
-            </button>)}
+            {inquiryTasks.map(task => { const taskActive = activeSupplierId === supplier.id && task.caseId === activeInquiryCaseId; return <div className={`supplier-rfq-task ${taskActive ? "active" : ""}`} key={`${supplier.id}-${task.inquiryId}`}>
+              <button className="supplier-rfq-open" onClick={event => { event.stopPropagation(); onOpenInquiry(supplier.id, task.caseId); }}>
+                <FileText size={12} />
+                <span><strong>{task.customerName}</strong><small>询价单 · Klook ↔ supplier private</small></span>
+                {task.unread && <b>NEW</b>}
+              </button>
+              <button className="supplier-rfq-assign" disabled={!taskActive || !canAssign(supplier.id) || Boolean(assignedSupplierId && !assigned)} title={!taskActive ? "Open this RFQ before assigning" : !canAssign(supplier.id) ? "Both prices must be confirmed and the itinerary sent first" : "Assign this business to this supplier"} onClick={event => { event.stopPropagation(); onAssign(supplier.id); }}>Assign</button>
+            </div>; })}
           </section>}
           {match && <div className="match-reasons">{match.reasons.slice(0, 3).map(reason => <span key={reason}><Check size={10} />{reason}</span>)}</div>}
           <div className="supplier-card-all-actions">

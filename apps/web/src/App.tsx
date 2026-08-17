@@ -908,6 +908,16 @@ export default function App() {
             : assignmentConfirm.action === "BLOCKED"
               ? <><strong>{selectedCase.customerName}</strong> is already assigned to <strong>{suppliers.find(item => item.id === selectedCase.assignedSupplierId)?.name}</strong>. Cancel the current assignment first, then assign this customer to another supplier.</>
               : <><strong>{selectedCase.customerName}</strong> will be assigned to <strong>{suppliers.find(item => item.id === assignmentConfirm.supplierId)?.name}</strong>.</>}</p>
+          {assignmentConfirm.action === "ASSIGN" && (() => { const supplier = suppliers.find(item => item.id === assignmentConfirm.supplierId); const priceKey = `${assignmentConfirm.supplierId}:${selectedCase.id}`; const base = supplierBasePrices[priceKey] || "Not submitted"; const rate = commissionRates[priceKey] ?? 20; const numericBase = Number(base.replaceAll(",", "")); const finalPrice = Number.isFinite(numericBase) && numericBase > 0 ? Math.round(numericBase * (1 + rate / 100)).toLocaleString() : "Not available"; return <>
+            <dl className="assignment-supplier-summary">
+              <div><dt>Supplier</dt><dd>{supplier?.name}</dd></div>
+              <div><dt>Service cities</dt><dd>{supplier?.regions.join(" · ") || "Not specified"}</dd></div>
+              <div><dt>Languages</dt><dd>{supplier?.languages.join(" · ") || "Not specified"}</dd></div>
+              <div><dt>Supplier base</dt><dd>JPY {base}</dd></div>
+              <div><dt>Final customer price</dt><dd>JPY {finalPrice}</dd></div>
+            </dl>
+            <div className="assignment-consequence"><AlertTriangle size={17} /><span><strong>Klook employee confirmation required.</strong> After assignment, this RFQ will immediately disappear from every other supplier’s inquiry list.</span></div>
+          </>; })()}
           <div className="assignment-confirm-actions">
             {assignmentConfirm.action !== "BLOCKED" && <button onClick={() => setAssignmentConfirm(null)} disabled={assignmentBusy}>Back</button>}
             <button className={assignmentConfirm.action === "UNASSIGN" ? "danger-confirm" : "primary"} onClick={confirmAssignment} disabled={assignmentBusy}>{assignmentConfirm.action === "BLOCKED" ? "Got it" : assignmentBusy ? "Updating…" : "Confirm"}</button>
