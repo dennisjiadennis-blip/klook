@@ -417,6 +417,9 @@ app.post("/api/cases/:caseId/release", (req, res) => {
   delete tourCase.claimedByUserId;
   delete tourCase.claimedByUserName;
   delete tourCase.claimedAt;
+  tourCase.connectedAt = new Date().toISOString();
+  tourCase.lastActivity = tourCase.connectedAt;
+  tourCase.contactState = "ACTIVE";
   persistState();
   io.emit("case.updated", tourCase);
   res.json(tourCase);
