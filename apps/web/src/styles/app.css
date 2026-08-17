@@ -575,14 +575,13 @@ button:disabled { cursor: not-allowed; opacity: .5; }
 .supplier-rfq-task-stack { margin-top: 9px; padding-top: 8px; display: grid; gap: 5px; border-top: 1px solid #dce4e0; }
 .supplier-rfq-task-stack > small { color: #6d7c75; font-size: 7px; font-weight: 900; letter-spacing: .08em; text-transform: uppercase; }
 .supplier-rfq-task { display: grid; grid-template-columns: minmax(0,1fr) 48px; gap: 5px; }
-.supplier-rfq-open { width: 100%; min-width: 0; min-height: 48px; padding: 7px; display: grid; grid-template-columns: auto minmax(0,1fr) auto; align-items: center; gap: 6px; color: #253743; border: 2px solid #f0a073; background: #fff; text-align: left; box-shadow: 0 2px 7px rgba(42,53,59,.08); }
-.supplier-rfq-task.unread .supplier-rfq-open { color: #fff; border-color: var(--klook-orange); background: var(--klook-orange); box-shadow: 0 4px 12px rgba(255,91,0,.24); }
-.supplier-rfq-task.read:hover .supplier-rfq-open,.supplier-rfq-task.read.active .supplier-rfq-open { border-color: var(--klook-orange); background: #fff8f3; }
-.supplier-rfq-task.unread:hover .supplier-rfq-open { border-color: #d94700; background: #e84f00; }
+.supplier-rfq-open { width: 100%; min-width: 0; min-height: 48px; padding: 7px; display: grid; grid-template-columns: auto minmax(0,1fr) auto; align-items: center; gap: 6px; color: #fff; border: 2px solid var(--klook-orange); background: var(--klook-orange); text-align: left; box-shadow: 0 4px 12px rgba(255,91,0,.24); }
+.supplier-rfq-task:not(.active):hover .supplier-rfq-open { border-color: #d94700; background: #e84f00; }
+.supplier-rfq-task.active .supplier-rfq-open { color: #253743; border-color: var(--klook-orange); background: #fff; box-shadow: inset 5px 0 0 var(--klook-orange), 0 3px 10px rgba(42,53,59,.12); }
 .supplier-rfq-open span { min-width: 0; display: grid; gap: 2px; }
 .supplier-rfq-open span strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 8px; }
-.supplier-rfq-open span small { color: #738087; font-size: 6px; }
-.supplier-rfq-task.unread .supplier-rfq-open span small { color: #fff2e9; }
+.supplier-rfq-open span small { color: #fff2e9; font-size: 6px; }
+.supplier-rfq-task.active .supplier-rfq-open span small { color: #738087; }
 .supplier-rfq-open > b { border-radius: 999px; padding: 3px 5px; color: var(--klook-orange); background: #fff; font-size: 6px; }
 .supplier-rfq-assign { min-width: 0; padding: 0 4px; color: #fff; border: 2px solid #176b45; background: #176b45; font-size: 7px; font-weight: 950; }
 .supplier-rfq-assign:disabled { color: #78837e; border-color: #cbd4d0; background: #edf1ef; opacity: 1; }
