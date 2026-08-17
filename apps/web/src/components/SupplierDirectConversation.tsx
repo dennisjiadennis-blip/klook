@@ -14,6 +14,7 @@ const supplierConversationCache = new Map<string, ChatMessage[]>();
 interface Props {
   supplier: Supplier;
   inquiries: Array<{ id: string; text: string }>;
+  showPriceComparison: boolean;
   linkedSuppliers: Supplier[];
   selectedPricingSupplierId: string;
   canSend: boolean;
@@ -21,7 +22,7 @@ interface Props {
   onRequestQuote: () => void;
 }
 
-export function SupplierDirectConversation({ supplier, inquiries, linkedSuppliers, selectedPricingSupplierId, canSend, onSelectSupplier, onRequestQuote }: Props) {
+export function SupplierDirectConversation({ supplier, inquiries, showPriceComparison, linkedSuppliers, selectedPricingSupplierId, canSend, onSelectSupplier, onRequestQuote }: Props) {
   const messagesRef = React.useRef<HTMLDivElement>(null);
   const [context, setContext] = React.useState("GENERAL");
   const [draft, setDraft] = React.useState("");
@@ -65,11 +66,11 @@ export function SupplierDirectConversation({ supplier, inquiries, linkedSupplier
   }
 
   return <section className="direct-supplier-chat">
-    <header>
-      <strong className="compare-price-title">Compare supplier prices</strong>
+    {showPriceComparison && <header className="klook-only-price-comparison" data-visibility="klook-only">
+      <strong className="compare-price-title"><LockKeyhole size={13} />Compare supplier prices <small>Klook only</small></strong>
       <nav className="linked-rfq-suppliers" aria-label="Suppliers linked to this RFQ">{[supplier, ...linkedSuppliers.filter(item => item.id !== supplier.id)].map(item => <button key={item.id} className={item.id === selectedPricingSupplierId ? "active" : ""} onClick={() => onSelectSupplier(item.id)}><span className={`presence-dot ${item.online ? "online" : ""}`} />{item.name}{item.id === supplier.id && <small>Chat</small>}</button>)}</nav>
       {!inquiries.length && <button className="supplier-toolbar-action request-quote" disabled={!canSend} onClick={onRequestQuote}><FileText size={13} />Request quote</button>}
-    </header>
+    </header>}
     <div className="direct-supplier-messages" ref={messagesRef}>{messages.filter(message => context === "GENERAL" ? true : message.context === context || message.context === "GENERAL").map(message => <article key={message.id} className={message.sender === "KLOOK" ? "mine" : "theirs"}><strong>{message.sender === "KLOOK" ? "Klook" : supplier.name}</strong><p>{message.text}</p><small>{message.context === "GENERAL" ? "General" : message.context}</small></article>)}</div>
     <div className="direct-supplier-composer single-line">{!canSend && <div className="claim-required-notice"><LockKeyhole size={13} />Claim this customer to contact the supplier</div>}<input value={draft} disabled={!canSend} onChange={event => setDraft(event.target.value)} onKeyDown={event => { if (event.key === "Enter" && !event.nativeEvent.isComposing) { event.preventDefault(); send(); } }} placeholder={canSend ? `Message ${supplier.name}…` : "Claim this customer before communicating…"} /><button disabled={!canSend || !draft.trim()} onClick={send}><Send size={14} />Send</button></div>
   </section>;
